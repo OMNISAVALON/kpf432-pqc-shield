@@ -1,0 +1,48 @@
+name: "KPF-432 Multi-Basis PQC Shield & CIRG Audit"
+description: "Scans repositories for CIRG algorithm diversity (avoiding lattice or classical monoculture) and signs release artifacts with dual-orthogonal Module-LWE + WOTS+/Merkle signatures."
+author: "Ihor Dietochevskyi (OMNISAVALON)"
+inputs:
+  audit_path:
+    description: "Directory to scan for cryptographic diversity"
+    required: false
+    default: "."
+  min_score:
+    description: "Minimum CIRG diversity score required (0-100)"
+    required: false
+    default: "0"
+  artifact_path:
+    description: "Optional file path to sign with a dual-orthogonal PQC signature"
+    required: false
+    default: ""
+  signing_key_path:
+    description: "Path to KPF-432 hybrid keypair JSON for CI release signing"
+    required: false
+    default: ""
+  output_dir:
+    description: "Directory for generated reports and signatures"
+    required: false
+    default: "kpf432-out"
+outputs:
+  diversity_score:
+    description: "Computed CIRG algorithm diversity score (0-100)"
+    value: ${{ steps.kpf_run.outputs.diversity_score }}
+  posture:
+    description: "Detected cryptographic posture"
+    value: ${{ steps.kpf_run.outputs.posture }}
+runs:
+  using: "composite"
+  steps:
+    - name: Run KPF-432 Self-Test & CIRG Diversity Audit
+      id: kpf_run
+      shell: bash
+      run: |
+        mkdir -p "${{ inputs.output_dir }}"
+        python3 "${{ github.action_path }}/kpf432_shield.py" --self-test
+        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "${{ inputs.output_dir }}/cirg-diversity-report.json"
+        SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
+        POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
+        echo "diversity_score=$SCORE" >> "$GITHUB_OUTPUT"
+        echo "posture=$POSTURE" >> "$GITHUB_OUTPUT"
+        if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
+          python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
+        fi
