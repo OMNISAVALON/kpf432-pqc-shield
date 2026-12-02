@@ -1,0 +1,64 @@
+# KPF-432 Multi-Basis Hybrid PQC Shield (`kpf432_shield.py`)
+
+> **Chrono-Passport:** Created `2026-12-02` • Zero Dependencies (`Python 3.12 stdlib`) • **432.0 Hz**  
+> **Author:** **Ihor Dietochevskyi (Игорь Деточевский / Ігор Дєточевський • OMNISAVALON)**  
+> **Protocol:** Dual-Orthogonal `Module-LWE / NTT (q=8380417)` **AND** Stateless `WOTS+ / Merkle (H=4)`
+
+---
+
+## Why KPF-432 Exists (CIRG Algorithm Diversity Call, Dec 2026)
+
+Following formal quantum lattice research in Lean 4 on structured cyclotomic rings, the **Cryptography Incident Response Group (CIRG)** reinforced that practical parameters remain sound today, **while urging engineering teams to eliminate cryptographic monoculture now**.
+
+**KPF-432** is a zero-dependency toolkit that protects artifacts and CI/CD pipelines from single-assumption failure:
+
+1. **Root 1 (Algebraic Structured Lattice):** `Module-LWE / Module-SIS` over `Z_8380417[X]/(X^256 + 1)` with exact NTT multiplication.
+2. **Root 2 (Zero-Lattice Hash Tree):** Stateless `WOTS+` (`w=16`, `67` chains) + Merkle Tree (`H=4`, `16` leaves) over `AGLS-432-Phi`.
+3. **Strict Conjunction Policy (`AND`):** A hybrid signature validates **only** when both independent verifiers pass. Tampering with either root fails verification immediately.
+4. **CIRG Diversity Scanner:** Audits repositories to detect `CLASSICAL_ONLY_QUANTUM_EXPOSED` (RSA/ECDSA/Ed25519) or `LATTICE_MONOCULTURE_RISK` and outputs a `0..100` readiness score.
+
+---
+
+## Quick Start (Zero `pip install`)
+
+```bash
+# 1. Verify dual-orthogonal sign/verify & tamper rejection
+python3 kpf432_shield.py --self-test
+
+# 2. Generate a hybrid Module-LWE + WOTS+/Merkle keypair
+python3 kpf432_shield.py --keygen --out kpf432-keys.json
+
+# 3. Sign & verify any release binary or manifest
+python3 kpf432_shield.py --sign release.tar.gz --key kpf432-keys.json --out release.kpf432.sig.json
+python3 kpf432_shield.py --verify release.tar.gz --pub kpf432-keys.json --sig release.kpf432.sig.json
+
+# 4. Run a CIRG Algorithm Diversity Audit on your codebase
+python3 kpf432_shield.py --audit ./src --out cirg-report.json
+```
+
+---
+
+## GitHub Action (DevSecOps Pipeline)
+
+Copy `example-release-workflow.yml` into `.github/workflows/pqc-shield.yml` to enforce minimum CIRG diversity scores and emit hybrid post-quantum release signatures automatically with zero external packages and zero tracking.
+
+---
+
+## Licensing & Commercial CI/CD Team Packs (`ASL-ULPF` Dual-License)
+
+| Tier | Scope | Price |
+| :--- | :--- | :---: |
+| **Open-Source Core** | Personal use, academic research, and OSI-approved Open-Source projects (`kpf432_shield.py` CLI + interactive WASM32 verifier) | **Free (`€0`)** |
+| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD release signing, and internal CIRG compliance reports (permissive lifetime team license) | **`€49` one-time** |
+| **Enterprise Shield Pack** | Organization-wide CI/CD deployment + priority custom format / compliance integration templates | **`€99` one-time** |
+
+> **Commercial Team Checkout / Sponsoring:** Supported via EU Merchant of Record (**Creem.io / Polar.sh**, direct EUR SEPA settlement) or `OMNISAVALON` — see `LICENSE.md`.
+
+---
+
+## Краткая версия на русском
+
+**КПФ-432 («Крипто-Полифония 432»)** — автономный постквантовый щит без внешних библиотек:
+- Соединяет два ортогональных корня (**решётка `Module-LWE / NTT` ∧ хеш-дерево `WOTS+ / Merkle`**) в единой гибридной подписи;
+- Сканирует проекты на монокультуру решёток или устаревшие `RSA/ECDSA/Ed25519` и формирует индекс готовности CIRG (`0..100`);
+- Бесплатен для личного, научного и Open-Source использования; коммерческий пакет для проприетарного CI/CD команд — по разовой лицензии **`€49` / `€99`** без подписок и скрытого сбора данных.
