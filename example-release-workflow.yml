@@ -1,0 +1,32 @@
+name: KPF-432 Post-Quantum Release Shield & CIRG Audit
+
+on:
+  push:
+    branches: [ main ]
+  release:
+    types: [ published ]
+
+jobs:
+  cirg-diversity-and-sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run CIRG Algorithm Diversity Audit
+        uses: OMNISAVALON/kpf432-pqc-shield@main
+        with:
+          audit_path: "."
+          min_score: "70"
+          output_dir: "dist/kpf432-reports"
+
+      - name: Upload CIRG Readiness Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cirg-diversity-report
+          path: dist/kpf432-reports/cirg-diversity-report.json
