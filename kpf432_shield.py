@@ -753,6 +753,117 @@ def audit_directory_diversity(target_dir: Union[str, Path], *, max_files: int = 
     }
 
 
+def validate_license_key(license_key: str) -> Dict[str, Any]:
+    """Offline structural license tier recognition for Polar.sh / Creem.io commercial keys (0 tracking)."""
+    clean = str(license_key or "").strip()
+    if not clean:
+        return {
+            "tier": "OPEN_SOURCE_CORE",
+            "commercial_authorized": False,
+            "provider_hint": "none",
+            "key_digest_prefix": "",
+        }
+    upper = clean.upper()
+    valid_fmt = bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9\-_]{11,127}", clean))
+    if not valid_fmt:
+        return {
+            "tier": "INVALID_FORMAT",
+            "commercial_authorized": False,
+            "provider_hint": "unknown",
+            "key_digest_prefix": "",
+        }
+    digest_prefix = agls_432_phi_hex(clean.encode("utf-8"))[:16]
+    if upper.startswith("KPF432-TEAM-"):
+        return {
+            "tier": "TEAM_COMMERCIAL",
+            "commercial_authorized": True,
+            "provider_hint": "polar.sh",
+            "key_digest_prefix": digest_prefix,
+        }
+    if upper.startswith("KPF432-ENT-"):
+        return {
+            "tier": "ENTERPRISE_SHIELD",
+            "commercial_authorized": True,
+            "provider_hint": "polar.sh",
+            "key_digest_prefix": digest_prefix,
+        }
+    return {
+        "tier": "COMMERCIAL_LICENSE",
+        "commercial_authorized": True,
+        "provider_hint": "creem.io/commercial",
+        "key_digest_prefix": digest_prefix,
+    }
+
+
+def render_cirg_badge_svg(score: float, posture: str) -> str:
+    """Renders a self-contained SVG badge for project READMEs linking to KPF-432."""
+    sc = round(float(score), 1)
+    sc_str = str(int(sc)) if sc.is_integer() else f"{sc:.1f}"
+    short_map = {
+        "POLYPHONIC_MULTI_BASIS_READY": ("POLYPHONIC", "#2ea043"),
+        "HYBRID_TRANSITION_PARTIAL": ("HYBRID", "#d4af37"),
+        "LATTICE_MONOCULTURE_RISK": ("MONOCULTURE", "#d29922"),
+        "CLASSICAL_ONLY_QUANTUM_EXPOSED": ("CLASSICAL RISK", "#cf222e"),
+        "SINGLE_NON_LATTICE_PQC": ("SINGLE PQC", "#d4af37"),
+        "SYMMETRIC_OR_NON_CRYPTO": ("SYMMETRIC", "#57606a"),
+    }
+    label_txt, accent = short_map.get(str(posture or ""), ("AUDITED", "#d4af37"))
+    right_txt = f"{sc_str}/100 {label_txt}"
+    left_w = 104
+    right_w = max(112, 16 + len(right_txt) * 7)
+    total_w = left_w + right_w
+    left_x = left_w // 2
+    right_x = left_w + (right_w // 2)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="22" role="img" '
+        f'aria-label="KPF-432 CIRG Diversity: {right_txt}">'
+        f'<title>KPF-432 CIRG Algorithm Diversity: {right_txt}</title>'
+        f'<rect width="{left_w}" height="22" rx="4" fill="#111214"/>'
+        f'<rect x="{left_w - 4}" width="{right_w + 4}" height="22" rx="4" fill="{accent}"/>'
+        f'<rect x="{left_w - 4}" width="4" height="22" fill="#111214"/>'
+        f'<g font-family="ui-monospace,Consolas,monospace" font-size="11" font-weight="700" text-anchor="middle">'
+        f'<text x="{left_x}" y="15" fill="#f8f6f0">KPF-432 CIRG</text>'
+        f'<text x="{right_x}" y="15" fill="#111214">{right_txt}</text>'
+        f'</g></svg>\n'
+    )
+
+
+def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[str, Any]) -> str:
+    """Builds a clean Markdown CIRG Algorithm Diversity Compliance Certificate sealed with AGLS-432-Phi."""
+    canonical_digest = agls_432_phi_hex(json.dumps(report, sort_keys=True, ensure_ascii=False))
+    lines = [
+        "# KPF-432 CIRG Algorithm Diversity Compliance Certificate",
+        "",
+        f"- **Target:** `{report.get('target', '')}`",
+        f"- **Diversity Score (0-100):** **{report.get('diversity_score', 0.0)}**",
+        f"- **Cryptographic Posture:** `{report.get('posture', '')}`",
+        f"- **Lattice Monoculture Risk:** `{report.get('lattice_monoculture_risk', False)}`",
+        f"- **Classical Quantum Exposure:** `{report.get('classical_exposure_risk', False)}`",
+        f"- **Polyphonic Hybrid Ready:** `{report.get('polyphonic_hybrid_ready', False)}`",
+        f"- **License Tier:** `{license_info.get('tier', 'OPEN_SOURCE_CORE')}` (Commercial Authorized: `{license_info.get('commercial_authorized', False)}`)",
+        f"- **Report Seal (AGLS-432-Phi):** `{canonical_digest}`",
+        "",
+        "## Detected Cryptographic Families",
+        "",
+        "| Family | Detected | Algorithms |",
+        "| :--- | :---: | :--- |",
+    ]
+    families = report.get("families") or {}
+    for fam in (
+        "STRUCTURED_LATTICE_PQC",
+        "HASH_BASED_PQC",
+        "CODE_OR_UNSTRUCTURED_PQC",
+        "QUANTUM_SAFE_SYMMETRIC",
+        "CLASSICAL_ASYMMETRIC",
+    ):
+        info = families.get(fam) or {}
+        det = "YES" if info.get("detected") else "NO"
+        algos = ", ".join(f"{k} ({v})" for k, v in (info.get("algorithms") or {}).items()) or "none"
+        lines.append(f"| `{fam}` | `{det}` | {algos} |")
+    lines.extend(["", "Generated offline with zero external dependencies by OMNISAVALON KPF-432.", ""])
+    return "\n".join(lines)
+
+
 def run_self_test() -> Dict[str, Any]:
     kp = hybrid_keygen(b"kpf432-standalone-self-test")
     msg = b"CIRG Algorithm Diversity: Module-LWE AND WOTS+/Merkle"
@@ -767,6 +878,15 @@ def run_self_test() -> Dict[str, Any]:
     bad_wots["wots_merkle_sig"]["r_hex"] = ("0" if bad_wots["wots_merkle_sig"]["r_hex"][0] != "0" else "1") + bad_wots["wots_merkle_sig"]["r_hex"][1:]
     ver_bad_wots = hybrid_verify(kp["public_key"], msg, bad_wots)
 
+    lic_free = validate_license_key("")
+    lic_team = validate_license_key("KPF432-TEAM-VERIFIED0001")
+    lic_ent = validate_license_key("KPF432-ENT-VERIFIED0001")
+    badge_svg = render_cirg_badge_svg(100.0, "POLYPHONIC_MULTI_BASIS_READY")
+    cert_md = format_compliance_certificate_md(
+        {"target": "self-test", "diversity_score": 100.0, "posture": "POLYPHONIC_MULTI_BASIS_READY", "families": {}},
+        lic_team,
+    )
+
     passed = (
         ver_ok["valid"] is True
         and ver_bad_lattice["valid"] is False
@@ -775,6 +895,12 @@ def run_self_test() -> Dict[str, Any]:
         and ver_bad_wots["valid"] is False
         and ver_bad_wots["wots_merkle_valid"] is False
         and ver_bad_wots["mlwe_valid"] is True
+        and lic_free["tier"] == "OPEN_SOURCE_CORE"
+        and lic_team["tier"] == "TEAM_COMMERCIAL"
+        and lic_ent["tier"] == "ENTERPRISE_SHIELD"
+        and "<svg" in badge_svg
+        and "KPF-432 CIRG" in badge_svg
+        and "TEAM_COMMERCIAL" in cert_md
     )
     return {
         "self_test_passed": passed,
@@ -798,6 +924,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--sig", default="", help="Path to signature JSON")
     parser.add_argument("--out", default="", help="Output JSON path")
     parser.add_argument("--audit", default="", help="Directory path to scan for CIRG algorithm diversity")
+    parser.add_argument("--badge", default="", help="Optional output SVG badge path during --audit")
+    parser.add_argument("--cert-md", default="", help="Optional output Markdown CIRG compliance certificate path during --audit")
+    parser.add_argument("--license-key", default="", help="Optional Polar.sh / Creem.io commercial license key (or KPF432_LICENSE_KEY env)")
     parser.add_argument("--min-score", type=float, default=0.0, help="Fail with exit code 2 if diversity score is below threshold")
     args = parser.parse_args(argv)
 
@@ -843,11 +972,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.audit:
         report = audit_directory_diversity(args.audit)
+        lic_val = str(args.license_key or os.environ.get("KPF432_LICENSE_KEY", "")).strip()
+        lic_info = validate_license_key(lic_val)
+        report["license"] = lic_info
         raw = json.dumps(report, ensure_ascii=False, indent=2)
         if args.out:
-            Path(args.out).write_text(raw, encoding="utf-8")
+            out_p = Path(args.out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(raw, encoding="utf-8")
         else:
             print(raw)
+        if args.badge:
+            badge_p = Path(args.badge)
+            badge_p.parent.mkdir(parents=True, exist_ok=True)
+            badge_p.write_text(render_cirg_badge_svg(report["diversity_score"], report["posture"]), encoding="utf-8")
+        if args.cert_md:
+            cert_p = Path(args.cert_md)
+            cert_p.parent.mkdir(parents=True, exist_ok=True)
+            cert_p.write_text(format_compliance_certificate_md(report, lic_info), encoding="utf-8")
         if float(report["diversity_score"]) < float(args.min_score):
             return 2
         return 0
