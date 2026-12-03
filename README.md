@@ -32,15 +32,18 @@ python3 kpf432_shield.py --keygen --out kpf432-keys.json
 python3 kpf432_shield.py --sign release.tar.gz --key kpf432-keys.json --out release.kpf432.sig.json
 python3 kpf432_shield.py --verify release.tar.gz --pub kpf432-keys.json --sig release.kpf432.sig.json
 
-# 4. Run a CIRG Algorithm Diversity Audit on your codebase
-python3 kpf432_shield.py --audit ./src --out cirg-report.json
+# 4. Run a CIRG Algorithm Diversity Audit (+ SVG Badge & Compliance Certificate)
+python3 kpf432_shield.py --audit ./src --out cirg-report.json --badge cirg-badge.svg --cert-md cirg-certificate.md
+
+# 5. Commercial CI/CD Team License mode (Polar.sh / Creem.io key)
+python3 kpf432_shield.py --audit ./src --license-key "$KPF432_LICENSE_KEY" --cert-md cirg-certificate.md
 ```
 
 ---
 
 ## GitHub Action (DevSecOps Pipeline)
 
-Copy `example-release-workflow.yml` into `.github/workflows/pqc-shield.yml` to enforce minimum CIRG diversity scores and emit hybrid post-quantum release signatures automatically with zero external packages and zero tracking.
+Copy `example-release-workflow.yml` into `.github/workflows/pqc-shield.yml` (`uses: OMNISAVALON/kpf432-pqc-shield@v1`) to enforce minimum CIRG diversity scores, generate a live `cirg-badge.svg` + compliance certificate, and emit hybrid post-quantum release signatures automatically with zero external packages and zero tracking.
 
 ---
 
