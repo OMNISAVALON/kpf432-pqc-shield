@@ -18,15 +18,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run CIRG Algorithm Diversity Audit
-        uses: OMNISAVALON/kpf432-pqc-shield@main
+      - name: Run CIRG Algorithm Diversity Audit & Certificate
+        uses: OMNISAVALON/kpf432-pqc-shield@v1
         with:
           audit_path: "."
           min_score: "70"
+          license_key: ${{ secrets.KPF432_LICENSE_KEY }}
+          badge_path: "dist/kpf432-reports/cirg-badge.svg"
           output_dir: "dist/kpf432-reports"
 
-      - name: Upload CIRG Readiness Report
+      - name: Upload CIRG Readiness Report & Certificate
         uses: actions/upload-artifact@v4
         with:
           name: cirg-diversity-report
-          path: dist/kpf432-reports/cirg-diversity-report.json
+          path: dist/kpf432-reports/
