@@ -1,6 +1,9 @@
 name: "KPF-432 Multi-Basis PQC Shield & CIRG Audit"
-description: "Scans repositories for CIRG algorithm diversity (avoiding lattice or classical monoculture) and signs release artifacts with dual-orthogonal Module-LWE + WOTS+/Merkle signatures."
+description: "Scans repositories for CIRG algorithm diversity (avoiding lattice or classical monoculture), emits SVG badges & compliance certificates, and signs release artifacts with dual-orthogonal Module-LWE + WOTS+/Merkle signatures."
 author: "Ihor Dietochevskyi (OMNISAVALON)"
+branding:
+  icon: "shield"
+  color: "yellow"
 inputs:
   audit_path:
     description: "Directory to scan for cryptographic diversity"
@@ -18,8 +21,16 @@ inputs:
     description: "Path to KPF-432 hybrid keypair JSON for CI release signing"
     required: false
     default: ""
+  license_key:
+    description: "Optional commercial license key (Polar.sh KPF432-TEAM-... / KPF432-ENT-... or Creem.io key) for corporate CI/CD compliance certificates"
+    required: false
+    default: ""
+  badge_path:
+    description: "Optional output path for the generated CIRG diversity SVG badge (e.g. cirg-badge.svg)"
+    required: false
+    default: ""
   output_dir:
-    description: "Directory for generated reports and signatures"
+    description: "Directory for generated reports, certificates, and signatures"
     required: false
     default: "kpf432-out"
 outputs:
@@ -29,20 +40,31 @@ outputs:
   posture:
     description: "Detected cryptographic posture"
     value: ${{ steps.kpf_run.outputs.posture }}
+  license_tier:
+    description: "Active license tier (OPEN_SOURCE_CORE, TEAM_COMMERCIAL, ENTERPRISE_SHIELD, or COMMERCIAL_LICENSE)"
+    value: ${{ steps.kpf_run.outputs.license_tier }}
 runs:
   using: "composite"
   steps:
-    - name: Run KPF-432 Self-Test & CIRG Diversity Audit
+    - name: Run KPF-432 Self-Test, CIRG Diversity Audit & Artifact Signing
       id: kpf_run
       shell: bash
+      env:
+        KPF432_LICENSE_KEY: ${{ inputs.license_key }}
       run: |
         mkdir -p "${{ inputs.output_dir }}"
         python3 "${{ github.action_path }}/kpf432_shield.py" --self-test
-        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "${{ inputs.output_dir }}/cirg-diversity-report.json"
+        BADGE_ARG=""
+        if [ -n "${{ inputs.badge_path }}" ]; then
+          BADGE_ARG="--badge ${{ inputs.badge_path }}"
+        fi
+        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "${{ inputs.output_dir }}/cirg-diversity-report.json" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG
         SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
         POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
+        TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("license") or {}).get("tier","OPEN_SOURCE_CORE"))' "${{ inputs.output_dir }}/cirg-diversity-report.json")
         echo "diversity_score=$SCORE" >> "$GITHUB_OUTPUT"
         echo "posture=$POSTURE" >> "$GITHUB_OUTPUT"
+        echo "license_tier=$TIER" >> "$GITHUB_OUTPUT"
         if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
           python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
         fi
