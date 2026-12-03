@@ -49,10 +49,10 @@ Copy `example-release-workflow.yml` into `.github/workflows/pqc-shield.yml` to e
 | Tier | Scope | Price |
 | :--- | :--- | :---: |
 | **Open-Source Core** | Personal use, academic research, and OSI-approved Open-Source projects (`kpf432_shield.py` CLI + interactive WASM32 verifier) | **Free (`€0`)** |
-| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD release signing, and internal CIRG compliance reports (permissive lifetime team license) | [**`€49` one-time (Creem Checkout)**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
-| **Enterprise Shield Pack** | Organization-wide CI/CD deployment + priority custom format / compliance integration templates | [**`€99` one-time (Creem Checkout)**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
+| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD release signing, and internal CIRG compliance reports (permissive lifetime team license) | [**`€49` Polar.sh**](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [**Creem.io**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
+| **Enterprise Shield Pack** | Organization-wide CI/CD deployment + priority custom format / compliance integration templates | [**`€99` Polar.sh**](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY) • [**Creem.io**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
 
-> **Commercial Team Checkout & WASM32 Verifier:** Interactive browser verifier at `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — instant license keys via EU Merchant of Record **Creem.io** ([Team €49](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) • [Enterprise €99](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI)) — see `LICENSE.md`.
+> **Commercial Team Checkout & WASM32 Verifier:** Interactive browser verifier at `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — instant license keys via Merchant of Record **Polar.sh** ([Team €49](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [Enterprise €99](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY)) or EU MoR **Creem.io** ([Team €49](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) • [Enterprise €99](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI)) — see `LICENSE.md`.
 
 ---
 
