@@ -49,10 +49,10 @@ Copy `example-release-workflow.yml` into `.github/workflows/pqc-shield.yml` to e
 | Tier | Scope | Price |
 | :--- | :--- | :---: |
 | **Open-Source Core** | Personal use, academic research, and OSI-approved Open-Source projects (`kpf432_shield.py` CLI + interactive WASM32 verifier) | **Free (`€0`)** |
-| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD release signing, and internal CIRG compliance reports (permissive lifetime team license) | **`€49` one-time** |
-| **Enterprise Shield Pack** | Organization-wide CI/CD deployment + priority custom format / compliance integration templates | **`€99` one-time** |
+| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD release signing, and internal CIRG compliance reports (permissive lifetime team license) | [**`€49` one-time (Creem Checkout)**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
+| **Enterprise Shield Pack** | Organization-wide CI/CD deployment + priority custom format / compliance integration templates | [**`€99` one-time (Creem Checkout)**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
 
-> **Commercial Team Checkout / Sponsoring:** Supported via EU Merchant of Record (**Creem.io / Polar.sh**, direct EUR SEPA settlement) or `OMNISAVALON` — see `LICENSE.md`.
+> **Commercial Team Checkout & WASM32 Verifier:** Interactive browser verifier at `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — instant license keys via EU Merchant of Record **Creem.io** ([Team €49](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) • [Enterprise €99](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI)) — see `LICENSE.md`.
 
 ---
 
