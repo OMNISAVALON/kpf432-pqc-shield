@@ -1,5 +1,5 @@
 name: "KPF-432 Multi-Basis PQC Shield & CIRG Audit"
-description: "Scans repositories for CIRG algorithm diversity (avoiding lattice or classical monoculture), emits SVG badges & compliance certificates, and signs release artifacts with dual-orthogonal Module-LWE + WOTS+/Merkle signatures."
+description: "CIRG PQC diversity scanner, SVG badge/cert generator, and Module-LWE + WOTS+/Merkle hybrid signer."
 author: "Ihor Dietochevskyi (OMNISAVALON)"
 branding:
   icon: "shield"
