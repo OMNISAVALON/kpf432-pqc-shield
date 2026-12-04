@@ -1,13 +1,13 @@
-name: KPF-432 Post-Quantum Release Shield & CIRG Audit
+name: KPF-432 PQC Diversity, CBOM/SARIF & Hygiene Audit
 
 on:
   push:
     branches: [ main ]
-  release:
-    types: [ published ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
-  cirg-diversity-and-sign:
+  cirg-diversity-and-hygiene:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,17 +18,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run CIRG Algorithm Diversity Audit & Certificate
+      - name: Run CIRG Algorithm Diversity, CBOM/SARIF & Unicode BiDi Check
+        id: kpf
         uses: OMNISAVALON/kpf432-pqc-shield@v1
         with:
           audit_path: "."
           min_score: "70"
+          fail_on_hygiene: "true"
           license_key: ${{ secrets.KPF432_LICENSE_KEY }}
           badge_path: "dist/kpf432-reports/cirg-badge.svg"
           output_dir: "dist/kpf432-reports"
 
-      - name: Upload CIRG Readiness Report & Certificate
+      - name: Upload SARIF, CycloneDX CBOM & Compliance Certificate
         uses: actions/upload-artifact@v4
         with:
-          name: cirg-diversity-report
+          name: kpf432-cirg-reports
           path: dist/kpf432-reports/
