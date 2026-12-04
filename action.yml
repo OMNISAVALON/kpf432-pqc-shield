@@ -1,20 +1,24 @@
 name: "KPF-432 Multi-Basis PQC Shield & CIRG Audit"
-description: "CIRG PQC diversity scanner, SVG badge/cert generator, and Module-LWE + WOTS+/Merkle hybrid signer."
+description: "CIRG PQC diversity scanner (CycloneDX CBOM, SARIF, Unicode BiDi hygiene) and SHAKE256 hybrid signer."
 author: "Ihor Dietochevskyi (OMNISAVALON)"
 branding:
   icon: "shield"
   color: "yellow"
 inputs:
   audit_path:
-    description: "Directory to scan for cryptographic diversity"
+    description: "Directory to scan for cryptographic diversity and Unicode hygiene"
     required: false
     default: "."
   min_score:
     description: "Minimum CIRG diversity score required (0-100)"
     required: false
     default: "0"
+  fail_on_hygiene:
+    description: "Fail the workflow if CVE-2021-42574 BiDi overrides, zero-width, or stray CJK tokens are detected (true/false)"
+    required: false
+    default: "false"
   artifact_path:
-    description: "Optional file path to sign with a dual-orthogonal PQC signature"
+    description: "Optional file path to sign with the reference dual-orthogonal PQC signature"
     required: false
     default: ""
   signing_key_path:
@@ -30,7 +34,7 @@ inputs:
     required: false
     default: ""
   output_dir:
-    description: "Directory for generated reports, certificates, and signatures"
+    description: "Directory for generated reports, SARIF, CBOM, certificates, and signatures"
     required: false
     default: "kpf432-out"
 outputs:
@@ -40,13 +44,22 @@ outputs:
   posture:
     description: "Detected cryptographic posture"
     value: ${{ steps.kpf_run.outputs.posture }}
+  hygiene_clean:
+    description: "Whether the Unicode / BiDi hygiene check passed cleanly (true/false)"
+    value: ${{ steps.kpf_run.outputs.hygiene_clean }}
+  sarif_path:
+    description: "Path to generated SARIF 2.1.0 report"
+    value: ${{ steps.kpf_run.outputs.sarif_path }}
+  cbom_path:
+    description: "Path to generated CycloneDX 1.6 CBOM JSON report"
+    value: ${{ steps.kpf_run.outputs.cbom_path }}
   license_tier:
     description: "Active license tier (OPEN_SOURCE_CORE, TEAM_COMMERCIAL, ENTERPRISE_SHIELD, or COMMERCIAL_LICENSE)"
     value: ${{ steps.kpf_run.outputs.license_tier }}
 runs:
   using: "composite"
   steps:
-    - name: Run KPF-432 Self-Test, CIRG Diversity Audit & Artifact Signing
+    - name: Run KPF-432 Self-Test, CIRG Diversity Audit, SARIF/CBOM & Hygiene Gate
       id: kpf_run
       shell: bash
       env:
@@ -58,12 +71,23 @@ runs:
         if [ -n "${{ inputs.badge_path }}" ]; then
           BADGE_ARG="--badge ${{ inputs.badge_path }}"
         fi
-        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "${{ inputs.output_dir }}/cirg-diversity-report.json" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG
-        SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
-        POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "${{ inputs.output_dir }}/cirg-diversity-report.json")
-        TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("license") or {}).get("tier","OPEN_SOURCE_CORE"))' "${{ inputs.output_dir }}/cirg-diversity-report.json")
+        HYGIENE_ARG=""
+        if [ "${{ inputs.fail_on_hygiene }}" = "true" ]; then
+          HYGIENE_ARG="--fail-on-hygiene"
+        fi
+        SARIF_FILE="${{ inputs.output_dir }}/cirg-audit.sarif"
+        CBOM_FILE="${{ inputs.output_dir }}/cirg-cbom.json"
+        REPORT_FILE="${{ inputs.output_dir }}/cirg-diversity-report.json"
+        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "$REPORT_FILE" --sarif "$SARIF_FILE" --cbom "$CBOM_FILE" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG $HYGIENE_ARG
+        SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "$REPORT_FILE")
+        POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "$REPORT_FILE")
+        HYGIENE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("true" if (d.get("hygiene") or {}).get("clean", True) else "false")' "$REPORT_FILE")
+        TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("license") or {}).get("tier","OPEN_SOURCE_CORE"))' "$REPORT_FILE")
         echo "diversity_score=$SCORE" >> "$GITHUB_OUTPUT"
         echo "posture=$POSTURE" >> "$GITHUB_OUTPUT"
+        echo "hygiene_clean=$HYGIENE" >> "$GITHUB_OUTPUT"
+        echo "sarif_path=$SARIF_FILE" >> "$GITHUB_OUTPUT"
+        echo "cbom_path=$CBOM_FILE" >> "$GITHUB_OUTPUT"
         echo "license_tier=$TIER" >> "$GITHUB_OUTPUT"
         if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
           python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
