@@ -14,7 +14,7 @@ inputs:
     required: false
     default: "0"
   mode:
-    description: "Crypto-agility migration gate mode (observe | hybrid | enforce)"
+    description: "Crypto-agility migration gate mode (observe | hybrid | enforce | ai-accelerated-2027)"
     required: false
     default: "observe"
   baseline_path:
