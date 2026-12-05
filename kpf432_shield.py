@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, CBOM/SARIF Diversity & Unicode Hygiene CLI (v1.1.0)
-===================================================================================
+KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, CBOM/SARIF & Hygiene CLI (v1.2.0)
+========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 network calls, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
 - Root 1: Structured algebraic lattice Module-LWE / Module-SIS (q=8380417, n=256, k=4, l=4, NTT)
 - Root 2: Stateful hash-tree WOTS+ (w=16, L=67) + Merkle tree (H=6, 64 one-time leaves)
 - Strict Dual-Orthogonal Conjunction (requires BOTH independent roots to pass)
-- CIRG Algorithm Diversity Auditor + CycloneDX 1.6 CBOM + SARIF 2.1.0 export
+- Infrastructure Perimeter Scanner: pure-Python ASN.1 DER X.509 & OpenSSH wire parsers,
+  TLS/Nginx/HAProxy/OpenSSL, sshd_config, Kubernetes cert-manager, Dockerfile keygen checks
+- Tiered Crypto-Agility Policy Modes (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline
+- CIRG Algorithm Diversity Auditor + CycloneDX 1.6 CBOM + SARIF 2.1.0 (`baselineState`) export
 - Deterministic Unicode Hygiene Gate (CVE-2021-42574 BiDi overrides, zero-width, stray tokens)
 
 Scope Notice:
@@ -33,7 +36,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -635,10 +638,13 @@ def hybrid_verify(public_key: Dict[str, Any], message: Union[bytes, str], signat
 
 _CODE_SUFFIXES = frozenset({
     ".py", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".java", ".kt",
-    ".c", ".h", ".cpp", ".hpp", ".cs", ".rb", ".php", ".html",
+    ".c", ".h", ".cpp", ".hpp", ".cs", ".rb", ".php", ".html", ".sh",
 })
 _CONFIG_SUFFIXES = frozenset({
-    ".json", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".conf", ".env", ".pem", ".crt", ".avl",
+    ".json", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".env", ".avl",
+})
+_INFRA_SUFFIXES = frozenset({
+    ".pem", ".crt", ".cer", ".key", ".pub", ".cnf", ".conf", ".nginx", ".hcl", ".tf",
 })
 _DOC_SUFFIXES = frozenset({".md", ".txt", ".rst", ".adoc"})
 _MANIFEST_NAMES = frozenset({
@@ -646,8 +652,13 @@ _MANIFEST_NAMES = frozenset({
     "requirements.txt", "pyproject.toml", "go.mod", "pom.xml",
     "build.gradle", "Gemfile", "composer.json",
 })
-_SPECIAL_CODE_NAMES = frozenset({"Dockerfile", "Makefile", "Jenkinsfile"})
-_SCAN_SUFFIXES = _CODE_SUFFIXES | _CONFIG_SUFFIXES | _DOC_SUFFIXES
+_INFRA_NAMES = frozenset({
+    "sshd_config", "ssh_config", "authorized_keys", "known_hosts",
+    "nginx.conf", "haproxy.cfg", "openssl.cnf", "Dockerfile",
+    "docker-compose.yml", "docker-compose.yaml", "Caddyfile",
+})
+_SPECIAL_CODE_NAMES = frozenset({"Makefile", "Jenkinsfile"}) | _INFRA_NAMES
+_SCAN_SUFFIXES = _CODE_SUFFIXES | _CONFIG_SUFFIXES | _INFRA_SUFFIXES | _DOC_SUFFIXES
 _IGNORE_DIRS = frozenset({".git", "__pycache__", "node_modules", "target", ".venv", "venv", "dist", "build"})
 
 _BIDI_RANGES = ((0x202A, 0x202E), (0x2066, 0x2069), (0x200E, 0x200F))
@@ -730,9 +741,514 @@ def _classify_file_kind(fp: Path) -> str:
         return "manifest"
     if fp.suffix.lower() in _DOC_SUFFIXES:
         return "docs"
+    if fp.name in _INFRA_NAMES or fp.suffix.lower() in _INFRA_SUFFIXES:
+        return "infra"
     if fp.suffix.lower() in _CONFIG_SUFFIXES:
         return "config"
     return "code"
+
+
+def compute_finding_fingerprint(item: Dict[str, Any]) -> str:
+    """Line-independent deterministic SHAKE256-128 fingerprint for ratchet baseline diffing."""
+    canon = "|".join([
+        str(item.get("file") or ""),
+        str(item.get("rule_id") or ""),
+        str(item.get("algorithm") or ""),
+        str(item.get("category") or ""),
+        str(item.get("detail") or ""),
+    ])
+    return shake256_hex(canon, 16)
+
+
+# =============================================================================
+# INFRASTRUCTURE PERIMETER SCANNER (ASN.1 DER X.509, OPENSSH, TLS, K8S, CI)
+# =============================================================================
+
+_X509_OID_MAP: Dict[str, Tuple[str, str, str]] = {
+    "1.2.840.113549.1.1.1": ("RSA", "CLASSICAL_ASYMMETRIC", "rsaEncryption"),
+    "1.2.840.113549.1.1.5": ("RSA_SHA1", "CLASSICAL_ASYMMETRIC", "sha1WithRSAEncryption"),
+    "1.2.840.113549.1.1.11": ("RSA_SHA256", "CLASSICAL_ASYMMETRIC", "sha256WithRSAEncryption"),
+    "1.2.840.113549.1.1.12": ("RSA_SHA384", "CLASSICAL_ASYMMETRIC", "sha384WithRSAEncryption"),
+    "1.2.840.113549.1.1.13": ("RSA_SHA512", "CLASSICAL_ASYMMETRIC", "sha512WithRSAEncryption"),
+    "1.2.840.10045.2.1": ("ECDSA", "CLASSICAL_ASYMMETRIC", "id-ecPublicKey"),
+    "1.2.840.10045.3.1.7": ("ECDSA_P256", "CLASSICAL_ASYMMETRIC", "secp256r1"),
+    "1.3.132.0.34": ("ECDSA_P384", "CLASSICAL_ASYMMETRIC", "secp384r1"),
+    "1.3.132.0.35": ("ECDSA_P521", "CLASSICAL_ASYMMETRIC", "secp521r1"),
+    "1.3.132.0.10": ("ECDSA_SECP256K1", "CLASSICAL_ASYMMETRIC", "secp256k1"),
+    "1.3.101.112": ("ED25519", "CLASSICAL_ASYMMETRIC", "id-Ed25519"),
+    "1.3.101.113": ("ED448", "CLASSICAL_ASYMMETRIC", "id-Ed448"),
+    "2.16.840.1.101.3.4.3.17": ("ML_DSA", "STRUCTURED_LATTICE_PQC", "ML-DSA-44"),
+    "2.16.840.1.101.3.4.3.18": ("ML_DSA", "STRUCTURED_LATTICE_PQC", "ML-DSA-65"),
+    "2.16.840.1.101.3.4.3.19": ("ML_DSA", "STRUCTURED_LATTICE_PQC", "ML-DSA-87"),
+}
+for _slh_suffix in range(20, 32):
+    _X509_OID_MAP[f"2.16.840.1.101.3.4.3.{_slh_suffix}"] = ("SLH_DSA", "HASH_BASED_PQC", f"SLH-DSA-{_slh_suffix}")
+
+_PEM_CERT_RE = re.compile(r"-{5}BEGIN\s+CERTIFICATE-{5}(.*?)-{5}END\s+CERTIFICATE-{5}", re.S)
+_PEM_PRIVKEY_RE = re.compile(r"-{5}BEGIN\s+(?:(RSA|EC|DSA|OPENSSH|ENCRYPTED)\s+)?PRIVATE\s+KEY-{5}")
+_OPENSSH_PUB_RE = re.compile(
+    r"^(?:\S+\s+)?(ssh-rsa|ssh-dss|ecdsa-sha2-nistp(?:256|384|521)|ssh-ed25519|sk-ssh-ed25519@openssh\.com)\s+([A-Za-z0-9+/=]{16,})"
+)
+
+
+def _parse_der_tlv(data: bytes, offset: int) -> Tuple[int, int, int, int]:
+    """Parse one ASN.1 DER TLV header and return (tag, val_start, val_end, next_offset)."""
+    n = len(data)
+    if offset >= n:
+        raise ValueError("DER EOF")
+    tag = data[offset]
+    idx = offset + 1
+    if (tag & 0x1F) == 0x1F:
+        while idx < n and (data[idx] & 0x80):
+            idx += 1
+        idx += 1
+    if idx >= n:
+        raise ValueError("DER truncated length")
+    len_b = data[idx]
+    idx += 1
+    if len_b < 0x80:
+        length = len_b
+    elif len_b == 0x80:
+        raise ValueError("DER indefinite length not allowed")
+    else:
+        num_octets = len_b & 0x7F
+        if idx + num_octets > n or num_octets > 4:
+            raise ValueError("DER invalid length octets")
+        length = int.from_bytes(data[idx:idx + num_octets], "big")
+        idx += num_octets
+    val_end = idx + length
+    if val_end > n:
+        raise ValueError("DER value exceeds bounds")
+    return tag, idx, val_end, val_end
+
+
+def _decode_der_oid(raw: bytes) -> str:
+    """Decode DER OBJECT IDENTIFIER value bytes into dotted decimal string."""
+    if not raw:
+        return ""
+    first = raw[0]
+    arcs = [first // 40, first % 40] if first < 80 else [2, first - 80]
+    val = 0
+    for b in raw[1:]:
+        val = (val << 7) | (b & 0x7F)
+        if not (b & 0x80):
+            arcs.append(val)
+            val = 0
+    return ".".join(str(a) for a in arcs)
+
+
+def _extract_rsa_modulus_bits(bitstring_val: bytes) -> Optional[int]:
+    """Extract RSA modulus bit length from SubjectPublicKey BIT STRING content."""
+    if len(bitstring_val) < 4:
+        return None
+    inner = bitstring_val[1:]  # skip unused_bits octet
+    try:
+        tag, vs, ve, _ = _parse_der_tlv(inner, 0)
+        if tag != 0x30:
+            return None
+        m_tag, m_vs, m_ve, _ = _parse_der_tlv(inner, vs)
+        if m_tag != 0x02 or m_vs >= m_ve:
+            return None
+        mod_bytes = inner[m_vs:m_ve].lstrip(b"\x00")
+        return int.from_bytes(mod_bytes, "big").bit_length() if mod_bytes else None
+    except ValueError:
+        return None
+
+
+def _walk_der_oids_and_rsa_bits(der: bytes) -> Dict[str, Any]:
+    """Recursively inspect ASN.1 DER containers for crypto OIDs and RSA modulus sizes."""
+    oids: List[str] = []
+    rsa_bits: Optional[int] = None
+    max_nodes = 2048
+    visited = 0
+
+    def _walk(buf: bytes, start: int, end: int, depth: int) -> None:
+        nonlocal rsa_bits, visited
+        if depth > 24 or visited >= max_nodes:
+            return
+        pos = start
+        prev_was_rsa_alg = False
+        while pos < end and visited < max_nodes:
+            visited += 1
+            try:
+                tag, vs, ve, nxt = _parse_der_tlv(buf, pos)
+            except ValueError:
+                break
+            if ve > end:
+                break
+            val = buf[vs:ve]
+            if tag == 0x06:
+                oid = _decode_der_oid(val)
+                if oid and oid not in oids:
+                    oids.append(oid)
+            elif tag == 0x30:
+                alg_oid = None
+                try:
+                    t0, s0, e0, _ = _parse_der_tlv(buf, vs)
+                    if t0 == 0x06:
+                        alg_oid = _decode_der_oid(buf[s0:e0])
+                except ValueError:
+                    alg_oid = None
+                _walk(buf, vs, ve, depth + 1)
+                prev_was_rsa_alg = (alg_oid == "1.2.840.113549.1.1.1")
+                pos = nxt
+                continue
+            elif tag in (0x31,) or (tag & 0x20):
+                _walk(buf, vs, ve, depth + 1)
+            elif tag == 0x03 and len(val) >= 4:
+                if prev_was_rsa_alg and rsa_bits is None:
+                    bits = _extract_rsa_modulus_bits(val)
+                    if bits:
+                        rsa_bits = bits
+                if val[0] == 0x00 and val[1] == 0x30:
+                    _walk(val, 1, len(val), depth + 1)
+            prev_was_rsa_alg = False
+            pos = nxt
+
+    _walk(der, 0, len(der), 0)
+    return {"oids": oids, "rsa_bits": rsa_bits}
+
+
+def inspect_pem_certificates(text: str, rel_path: str) -> List[Dict[str, Any]]:
+    """Decode PEM X.509 certificates with pure-Python DER parsing and emit perimeter findings."""
+    findings: List[Dict[str, Any]] = []
+    for match in _PEM_CERT_RE.finditer(text):
+        line_no = text[:match.start()].count("\n") + 1
+        b64_body = "".join(match.group(1).split())
+        if len(b64_body) < 16:
+            continue
+        try:
+            der = base64.b64decode(b64_body, validate=False)
+        except Exception:
+            continue
+        if len(der) < 12:
+            continue
+        info = _walk_der_oids_and_rsa_bits(der)
+        oids = info["oids"]
+        rsa_bits = info["rsa_bits"]
+        matched = [_X509_OID_MAP[o] for o in oids if o in _X509_OID_MAP]
+        if not matched:
+            continue
+
+        alg_names = [m[0] for m in matched]
+        labels = [m[2] for m in matched]
+        if "RSA_SHA1" in alg_names:
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "X509_CERT_SHA1",
+                "rule_id": "KPF-INFRA-X509-SHA1",
+                "severity": "error",
+                "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "RSA",
+                "asset_type": "certificate",
+                "detail": "sha1WithRSAEncryption",
+                "message": f"X.509 certificate uses broken SHA-1 RSA signature ({rel_path}:{line_no})",
+            })
+
+        has_rsa = any(a.startswith("RSA") for a in alg_names)
+        if has_rsa:
+            weak_rsa = bool(rsa_bits is not None and rsa_bits < 2048)
+            detail = f"RSA-{rsa_bits}" if rsa_bits else "RSA"
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "X509_CERT_RSA",
+                "rule_id": "KPF-INFRA-X509-RSA-WEAK" if weak_rsa else "KPF-INFRA-X509-RSA",
+                "severity": "error" if weak_rsa else "warning",
+                "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "RSA",
+                "asset_type": "certificate",
+                "detail": detail,
+                "message": f"X.509 certificate public key/signature uses {detail} ({rel_path}:{line_no})",
+            })
+
+        ecc_items = [(a, lbl) for a, fam, lbl in matched if fam == "CLASSICAL_ASYMMETRIC" and not a.startswith("RSA")]
+        if ecc_items and not has_rsa:
+            algo_top, label_top = ecc_items[-1]
+            norm_algo = "ED25519" if "ED25519" in algo_top or "ED448" in algo_top else "ECDSA"
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "X509_CERT_ECC",
+                "rule_id": "KPF-INFRA-X509-CLASSICAL-ECC",
+                "severity": "warning",
+                "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": norm_algo,
+                "asset_type": "certificate",
+                "detail": label_top,
+                "message": f"X.509 certificate uses classical ECC ({label_top}, Shor-exposed) ({rel_path}:{line_no})",
+            })
+
+        pqc_items = [(a, fam, lbl) for a, fam, lbl in matched if fam in ("STRUCTURED_LATTICE_PQC", "HASH_BASED_PQC")]
+        for p_algo, p_fam, p_lbl in pqc_items:
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "X509_CERT_PQC",
+                "rule_id": "KPF-INFRA-X509-PQC-READY",
+                "severity": "note",
+                "family": p_fam,
+                "algorithm": p_algo,
+                "asset_type": "certificate",
+                "detail": p_lbl,
+                "message": f"X.509 PQC certificate OID detected: {p_lbl} ({rel_path}:{line_no})",
+            })
+    return findings
+
+
+def inspect_openssh_pubkey_line(line: str) -> Optional[Dict[str, Any]]:
+    """Parse an OpenSSH public key line and extract exact RSA modulus size from wire format."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return None
+    m = _OPENSSH_PUB_RE.match(stripped)
+    if not m:
+        return None
+    alg, b64_blob = m.group(1), m.group(2)
+    try:
+        raw = base64.b64decode(b64_blob, validate=False)
+        if len(raw) < 8:
+            return None
+        kt_len = struct.unpack(">I", raw[0:4])[0]
+        if kt_len <= 0 or 4 + kt_len > len(raw):
+            return None
+        wire_kt = raw[4:4 + kt_len].decode("ascii", errors="strict")
+    except Exception:
+        return None
+    if wire_kt != alg:
+        return None
+
+    if alg == "ssh-rsa":
+        rsa_bits = None
+        off = 4 + kt_len
+        if off + 4 <= len(raw):
+            e_len = struct.unpack(">I", raw[off:off + 4])[0]
+            off += 4 + e_len
+            if off + 4 <= len(raw):
+                n_len = struct.unpack(">I", raw[off:off + 4])[0]
+                off += 4
+                if n_len > 0 and off + n_len <= len(raw):
+                    n_bytes = raw[off:off + n_len].lstrip(b"\x00")
+                    rsa_bits = int.from_bytes(n_bytes, "big").bit_length() if n_bytes else None
+        weak = bool(rsa_bits is not None and rsa_bits < 2048)
+        detail = f"ssh-rsa-{rsa_bits}" if rsa_bits else "ssh-rsa"
+        return {
+            "rule_id": "KPF-INFRA-SSH-WEAK-KEY" if weak else "KPF-INFRA-SSH-RSA-KEY",
+            "severity": "error" if weak else "warning",
+            "category": "SSH_PUBLIC_KEY",
+            "family": "CLASSICAL_ASYMMETRIC",
+            "algorithm": "RSA",
+            "asset_type": "related-crypto-material",
+            "detail": detail,
+            "message": f"OpenSSH key uses quantum-exposed {detail}",
+        }
+    if alg == "ssh-dss":
+        return {
+            "rule_id": "KPF-INFRA-SSH-WEAK-KEY",
+            "severity": "error",
+            "category": "SSH_PUBLIC_KEY",
+            "family": "CLASSICAL_ASYMMETRIC",
+            "algorithm": "RSA",
+            "asset_type": "related-crypto-material",
+            "detail": "ssh-dss",
+            "message": "Deprecated OpenSSH DSA (ssh-dss) key detected",
+        }
+    if alg.startswith("ecdsa-"):
+        return {
+            "rule_id": "KPF-INFRA-SSH-ECC-KEY",
+            "severity": "warning",
+            "category": "SSH_PUBLIC_KEY",
+            "family": "CLASSICAL_ASYMMETRIC",
+            "algorithm": "ECDSA",
+            "asset_type": "related-crypto-material",
+            "detail": alg,
+            "message": f"OpenSSH classical ECDSA key ({alg}) detected",
+        }
+    return {
+        "rule_id": "KPF-INFRA-SSH-ECC-KEY",
+        "severity": "warning",
+        "category": "SSH_PUBLIC_KEY",
+        "family": "CLASSICAL_ASYMMETRIC",
+        "algorithm": "ED25519",
+        "asset_type": "related-crypto-material",
+        "detail": alg,
+        "message": f"OpenSSH classical Ed25519 key ({alg}) detected",
+    }
+
+
+def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[Dict[str, Any]]:
+    """Scan TLS/SSH configs, PEM certificates, K8s cert-manager, and Dockerfiles."""
+    if file_kind == "docs":
+        return []
+    findings: List[Dict[str, Any]] = []
+    if "CERTIFICATE" in text:
+        findings.extend(inspect_pem_certificates(text, rel_path))
+
+    lines = text.splitlines()
+    in_k8s_privkey_block = False
+    k8s_privkey_indent = 0
+    k8s_cert_context = ("kind: Certificate" in text) or ("cert-manager.io" in text)
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+
+        if _PEM_PRIVKEY_RE.search(stripped):
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "PRIVATE_KEY_COMMITTED",
+                "rule_id": "KPF-INFRA-PRIVATE-KEY-EXPOSED",
+                "severity": "error",
+                "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "RSA",
+                "asset_type": "related-crypto-material",
+                "detail": "PEM_PRIVATE_KEY",
+                "message": f"Committed PEM private key header detected in {rel_path}:{line_no}",
+            })
+            continue
+
+        if stripped.startswith("#"):
+            continue
+
+        ssh_key = inspect_openssh_pubkey_line(stripped)
+        if ssh_key is not None:
+            ssh_key["file"] = rel_path
+            ssh_key["line"] = line_no
+            ssh_key["layer"] = "infra"
+            ssh_key["message"] = f"{ssh_key['message']} ({rel_path}:{line_no})"
+            findings.append(ssh_key)
+            continue
+
+        # sshd_config / ssh_config directives
+        m_kex = re.match(r"^(?:KexAlgorithms)\s+(.+)$", stripped, re.I)
+        if m_kex:
+            val = m_kex.group(1)
+            if re.search(r"mlkem768x25519|sntrup761x25519", val, re.I):
+                algo_hit = "ML_KEM" if "mlkem768" in val.lower() else "NTRU"
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "SSH_KEX", "rule_id": "KPF-INFRA-SSH-HYBRID-KEX",
+                    "severity": "note", "family": "STRUCTURED_LATTICE_PQC",
+                    "algorithm": algo_hit, "asset_type": "protocol", "detail": "SSH_HYBRID_PQC_KEX",
+                    "message": f"Hybrid PQC SSH KexAlgorithms enabled ({rel_path}:{line_no})",
+                })
+            elif re.search(r"diffie-hellman-group(?:1|14)-sha1\b", val, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "SSH_KEX", "rule_id": "KPF-INFRA-SSH-WEAK-KEX",
+                    "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "ECDH", "asset_type": "protocol", "detail": "SSH_DH_SHA1",
+                    "message": f"Broken SHA-1 SSH KexAlgorithms in {rel_path}:{line_no}",
+                })
+            else:
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "SSH_KEX", "rule_id": "KPF-INFRA-SSH-CLASSICAL-KEX",
+                    "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "ECDH", "asset_type": "protocol", "detail": "SSH_CLASSICAL_KEX",
+                    "message": f"SSH KexAlgorithms lacks PQC hybrid group (mlkem768x25519) in {rel_path}:{line_no}",
+                })
+
+        m_ssh_pub = re.match(r"^(?:HostKeyAlgorithms|PubkeyAcceptedAlgorithms|PubkeyAcceptedKeyTypes)\s+(.+)$", stripped, re.I)
+        if m_ssh_pub and re.search(r"\bssh-(?:rsa|dss)\b", m_ssh_pub.group(1), re.I):
+            is_dss = "ssh-dss" in m_ssh_pub.group(1).lower()
+            findings.append({
+                "file": rel_path, "line": line_no, "layer": "infra",
+                "category": "SSH_POLICY", "rule_id": "KPF-INFRA-SSH-LEGACY-RSA",
+                "severity": "error" if is_dss else "warning",
+                "family": "CLASSICAL_ASYMMETRIC", "algorithm": "RSA",
+                "asset_type": "protocol", "detail": "ssh-dss" if is_dss else "ssh-rsa",
+                "message": f"Legacy SSH host/pubkey algorithm allowed in {rel_path}:{line_no}",
+            })
+
+        # TLS / Nginx / HAProxy / OpenSSL protocol & curve checks
+        if re.search(r"\b(?:ssl_protocols|MinProtocol|ssl-default-bind-options)\b", stripped, re.I):
+            if re.search(r"\bTLSv1(?:\.0)?(?!\.\d)\b|\bTLSv1\.1\b|\bSSLv[23]\b", stripped, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "TLS_PROTOCOL", "rule_id": "KPF-INFRA-TLS-LEGACY-PROTOCOL",
+                    "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "RSA", "asset_type": "protocol", "detail": "LEGACY_TLS_LT_1.2",
+                    "message": f"Deprecated TLS (< 1.2) or SSL protocol enabled in {rel_path}:{line_no}",
+                })
+            elif re.search(r"\bTLSv1\.2\b", stripped, re.I) and not re.search(r"\bTLSv1\.3\b", stripped, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "TLS_PROTOCOL", "rule_id": "KPF-INFRA-TLS12-ONLY",
+                    "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "ECDH", "asset_type": "protocol", "detail": "TLSv1.2_WITHOUT_1.3",
+                    "message": f"TLS 1.2 configured without TLS 1.3 (required for hybrid PQC KEX) in {rel_path}:{line_no}",
+                })
+
+        if re.search(r"\b(?:ssl_ecdh_curve|Groups|ssl-default-bind-curves)\b", stripped, re.I):
+            if re.search(r"X25519MLKEM768|SecP\d+r1MLKEM768|X25519Kyber768", stripped, re.I):
+                algo_hit = "ML_KEM" if "MLKEM" in stripped.upper() else "KYBER"
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "TLS_GROUPS", "rule_id": "KPF-INFRA-TLS-HYBRID-PQC-GROUP",
+                    "severity": "note", "family": "STRUCTURED_LATTICE_PQC",
+                    "algorithm": algo_hit, "asset_type": "protocol", "detail": "TLS_HYBRID_PQC_GROUP",
+                    "message": f"Hybrid PQC TLS KEM group configured in {rel_path}:{line_no}",
+                })
+            elif re.search(r"\b(?:prime256v1|secp\d+r1|X25519|X448)\b", stripped, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "TLS_GROUPS", "rule_id": "KPF-INFRA-TLS-CLASSICAL-GROUPS",
+                    "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "X25519" if "x25519" in stripped.lower() else "ECDH",
+                    "asset_type": "protocol", "detail": "TLS_CLASSICAL_ECDH_ONLY",
+                    "message": f"TLS key exchange groups lack hybrid PQC (e.g. X25519MLKEM768) in {rel_path}:{line_no}",
+                })
+
+        if re.search(r"\b(?:ssl_ciphers|CipherString|Ciphersuites)\b", stripped, re.I):
+            if re.search(r"\b(?:RC4|3DES|DES-CBC|EXP|EXPORT|NULL|eNULL|aNULL|MD5)\b", stripped, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "TLS_CIPHER", "rule_id": "KPF-INFRA-TLS-WEAK-CIPHER",
+                    "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "RSA", "asset_type": "protocol", "detail": "WEAK_TLS_CIPHER",
+                    "message": f"Weak/broken TLS cipher family detected in {rel_path}:{line_no}",
+                })
+
+        # Kubernetes cert-manager YAML privateKey block tracking
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if k8s_cert_context and re.match(r"^privateKey\s*:\s*$", stripped):
+            in_k8s_privkey_block = True
+            k8s_privkey_indent = indent
+            continue
+        if in_k8s_privkey_block and indent <= k8s_privkey_indent:
+            in_k8s_privkey_block = False
+        if in_k8s_privkey_block:
+            m_k8s_alg = re.match(r"^algorithm\s*:\s*(RSA|ECDSA)\b", stripped, re.I)
+            if m_k8s_alg:
+                k_alg = m_k8s_alg.group(1).upper()
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "K8S_CERTMANAGER", "rule_id": "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL",
+                    "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": k_alg, "asset_type": "certificate", "detail": f"cert-manager-{k_alg}",
+                    "message": f"cert-manager Certificate uses classical {k_alg} key ({rel_path}:{line_no})",
+                })
+
+        # Dockerfile / shell keygen commands
+        if re.search(r"\bopenssl\s+(?:genrsa|dsaparam)\b|\bssh-keygen\s+[^\n]*-t\s+(?:rsa|dsa)\b", stripped, re.I):
+            findings.append({
+                "file": rel_path, "line": line_no, "layer": "infra",
+                "category": "KEYGEN_SCRIPT", "rule_id": "KPF-INFRA-KEYGEN-CLASSICAL",
+                "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "RSA", "asset_type": "related-crypto-material", "detail": "CLASSICAL_KEYGEN_CMD",
+                "message": f"Classical RSA/DSA key generation command in {rel_path}:{line_no}",
+            })
+
+    return findings
 
 
 def _is_bidi_cp(cp: int) -> bool:
@@ -873,8 +1389,10 @@ def audit_directory_diversity(
     active_hits: Dict[str, Dict[str, List[str]]] = {fam: {} for fam in _CRYPTO_FAMILIES}
     doc_hits: Dict[str, Dict[str, List[str]]] = {fam: {} for fam in _CRYPTO_FAMILIES}
     line_findings: List[Dict[str, Any]] = []
+    infra_findings: List[Dict[str, Any]] = []
     hygiene_findings: List[Dict[str, Any]] = []
     scanned = 0
+    infra_files_scanned = 0
     crypto_files = 0
     compiled_pats = {
         fam: [(label, re.compile(rx, re.IGNORECASE)) for label, rx in pats]
@@ -900,16 +1418,43 @@ def audit_directory_diversity(
             except Exception:
                 continue
 
+            if fp.suffix.lower() in {".json", ".sarif"}:
+                head = text[:800]
+                if (
+                    '"kpf432-ratchet-baseline-v1"' in head
+                    or '"KPF-432 CIRG Diversity & Hygiene Auditor' in head
+                    or ('"bomFormat": "CycloneDX"' in head and '"kpf432-pqc-shield"' in head)
+                    or ('"tool"' in head and '"KPF-432 CIRG Diversity' in text[:2500])
+                ):
+                    continue
+
             scanned += 1
             rel = str(fp.relative_to(root)).replace("\\", "/")
             fkind = _classify_file_kind(fp)
+            if fkind == "infra":
+                infra_files_scanned += 1
             bucket = doc_hits if fkind == "docs" else active_hits
 
             hyg = scan_text_unicode_hygiene(text, rel, fkind, allow_cjk=allow_cjk)
             if hyg:
+                for h_item in hyg:
+                    h_item["fingerprint"] = compute_finding_fingerprint(h_item)
                 hygiene_findings.extend(hyg)
 
             matched_file = False
+            inf = scan_infrastructure_file(text, rel, fkind)
+            if inf:
+                matched_file = True
+                for i_item in inf:
+                    i_item["fingerprint"] = compute_finding_fingerprint(i_item)
+                    fam = str(i_item.get("family") or "")
+                    alg = str(i_item.get("algorithm") or "")
+                    if fam in bucket and alg:
+                        bucket[fam].setdefault(alg, [])
+                        if rel not in bucket[fam][alg]:
+                            bucket[fam][alg].append(rel)
+                infra_findings.extend(inf)
+
             per_file_hits = 0
             for line_no, line_str in enumerate(text.splitlines(), start=1):
                 for fam, pats in compiled_pats.items():
@@ -920,7 +1465,7 @@ def audit_directory_diversity(
                             if rel not in bucket[fam][label]:
                                 bucket[fam][label].append(rel)
                             if len(line_findings) < 250 and per_file_hits < 12:
-                                line_findings.append({
+                                lf_item = {
                                     "file": rel,
                                     "line": line_no,
                                     "file_kind": fkind,
@@ -928,7 +1473,9 @@ def audit_directory_diversity(
                                     "algorithm": label,
                                     "rule_id": f"KPF-{fam}-{label}",
                                     "snippet": line_str.strip()[:120],
-                                })
+                                }
+                                lf_item["fingerprint"] = compute_finding_fingerprint(lf_item)
+                                line_findings.append(lf_item)
                                 per_file_hits += 1
             if matched_file:
                 crypto_files += 1
@@ -943,8 +1490,10 @@ def audit_directory_diversity(
 
     hygiene_errors = sum(1 for item in hygiene_findings if item["severity"] == "error")
     hygiene_warnings = sum(1 for item in hygiene_findings if item["severity"] == "warning")
+    infra_critical = sum(1 for item in infra_findings if item["severity"] == "error")
+    infra_warnings = sum(1 for item in infra_findings if item["severity"] == "warning")
 
-    return {
+    report: Dict[str, Any] = {
         "auditor": f"KPF-432 CIRG Diversity & Hygiene Auditor (v{VERSION})",
         "target": str(root.name),
         "scoring_basis": scoring_basis,
@@ -968,6 +1517,21 @@ def audit_directory_diversity(
             for fam, items in doc_hits.items()
             if items
         },
+        "infrastructure": {
+            "infra_files_scanned": infra_files_scanned,
+            "findings_count": len(infra_findings),
+            "critical_count": infra_critical,
+            "warning_count": infra_warnings,
+            "hybrid_pqc_kex_detected": any(
+                x.get("rule_id") in {"KPF-INFRA-TLS-HYBRID-PQC-GROUP", "KPF-INFRA-SSH-HYBRID-KEX"}
+                for x in infra_findings
+            ),
+            "pqc_certificates_detected": any(
+                x.get("rule_id") == "KPF-INFRA-X509-PQC-READY"
+                for x in infra_findings
+            ),
+            "findings": infra_findings[:250],
+        },
         "findings": line_findings,
         "hygiene": {
             "clean": len(hygiene_findings) == 0,
@@ -977,16 +1541,197 @@ def audit_directory_diversity(
             "findings": hygiene_findings[:200],
         },
     }
+    report["migration"] = evaluate_migration_policy(report, mode="observe")
+    return report
+
+
+# =============================================================================
+# TIERED CRYPTO-AGILITY POLICY (observe | hybrid | enforce) & RATCHET BASELINE
+# =============================================================================
+
+def _collect_ratchet_items(report: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Collect actionable risk findings for baseline comparison (excludes positive PQC signals)."""
+    items: List[Dict[str, Any]] = []
+    posture = str(report.get("posture") or "")
+    classical_risk = bool(report.get("classical_exposure_risk"))
+    lattice_mono = bool(report.get("lattice_monoculture_risk"))
+    scoring_basis = report.get("scoring_basis")
+
+    for fnd in report.get("findings") or []:
+        fam = fnd.get("family", "")
+        if fnd.get("file_kind", "code") == "docs" and scoring_basis == "code_and_manifests":
+            continue
+        if (fam == "CLASSICAL_ASYMMETRIC" and (classical_risk or posture != "POLYPHONIC_MULTI_BASIS_READY")) or (
+            fam == "STRUCTURED_LATTICE_PQC" and lattice_mono
+        ):
+            fp = fnd.get("fingerprint") or compute_finding_fingerprint(fnd)
+            items.append({**fnd, "fingerprint": fp})
+
+    for inf in (report.get("infrastructure") or {}).get("findings") or []:
+        if inf.get("severity") in ("error", "warning"):
+            fp = inf.get("fingerprint") or compute_finding_fingerprint(inf)
+            items.append({**inf, "fingerprint": fp})
+
+    for hyg in (report.get("hygiene") or {}).get("findings") or []:
+        fp = hyg.get("fingerprint") or compute_finding_fingerprint(hyg)
+        items.append({**hyg, "fingerprint": fp})
+
+    return items
+
+
+def build_baseline_snapshot(report: Dict[str, Any]) -> Dict[str, Any]:
+    """Build a deterministic JSON baseline snapshot for progressive crypto-agility ratcheting."""
+    items = _collect_ratchet_items(report)
+    seen: set[str] = set()
+    entries: List[Dict[str, Any]] = []
+    for it in items:
+        fp = str(it["fingerprint"])
+        if fp in seen:
+            continue
+        seen.add(fp)
+        entries.append({
+            "fingerprint": fp,
+            "file": str(it.get("file") or ""),
+            "rule_id": str(it.get("rule_id") or ""),
+            "algorithm": str(it.get("algorithm") or ""),
+            "detail": str(it.get("detail") or ""),
+        })
+    entries.sort(key=lambda e: (e["file"], e["rule_id"], e["fingerprint"]))
+    return {
+        "schema": "kpf432-ratchet-baseline-v1",
+        "version": VERSION,
+        "target": str(report.get("target") or ""),
+        "diversity_score": float(report.get("diversity_score") or 0.0),
+        "posture": str(report.get("posture") or ""),
+        "fingerprints": sorted(seen),
+        "entries": entries,
+    }
+
+
+def evaluate_ratchet_baseline(report: Dict[str, Any], baseline: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare current actionable findings against a stored baseline and block regressions."""
+    base_fps = set(str(x) for x in (baseline.get("fingerprints") or []))
+    base_score = float(baseline.get("diversity_score") or 0.0)
+    cur_score = float(report.get("diversity_score") or 0.0)
+    items = _collect_ratchet_items(report)
+
+    cur_fps = {str(it["fingerprint"]) for it in items}
+    new_fps = sorted(cur_fps - base_fps)
+    resolved_fps = sorted(base_fps - cur_fps)
+    unchanged_fps = sorted(cur_fps & base_fps)
+
+    new_fp_set = set(new_fps)
+    new_findings = [it for it in items if str(it["fingerprint"]) in new_fp_set]
+    score_delta = round(cur_score - base_score, 2)
+    ratchet_passed = (len(new_findings) == 0) and (score_delta >= 0.0)
+
+    return {
+        "baseline_target": str(baseline.get("target") or ""),
+        "baseline_score": base_score,
+        "current_score": cur_score,
+        "score_delta": score_delta,
+        "new_findings_count": len(new_findings),
+        "resolved_count": len(resolved_fps),
+        "unchanged_count": len(unchanged_fps),
+        "new_fingerprints": new_fps,
+        "resolved_fingerprints": resolved_fps,
+        "new_findings": new_findings[:100],
+        "ratchet_passed": ratchet_passed,
+    }
+
+
+def evaluate_migration_policy(
+    report: Dict[str, Any],
+    mode: str = "observe",
+    ratchet: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Evaluate Crypto-Agility maturity tier and enforce observe | hybrid | enforce policy."""
+    norm_mode = str(mode or "observe").strip().lower()
+    if norm_mode not in {"observe", "hybrid", "enforce"}:
+        raise ValueError(f"Unsupported policy mode: {mode!r}")
+
+    posture = str(report.get("posture") or "")
+    classical_risk = bool(report.get("classical_exposure_risk"))
+    lattice_mono = bool(report.get("lattice_monoculture_risk"))
+    polyphonic = bool(report.get("polyphonic_hybrid_ready"))
+    infra = report.get("infrastructure") or {}
+    infra_critical = int(infra.get("critical_count") or 0)
+    infra_warnings = int(infra.get("warning_count") or 0)
+    hygiene_clean = bool((report.get("hygiene") or {}).get("clean", True))
+    hybrid_kex = bool(infra.get("hybrid_pqc_kex_detected"))
+
+    if polyphonic and not classical_risk and infra_critical == 0 and hygiene_clean:
+        tier = "TIER_3_MULTI_BASIS_READY"
+    elif lattice_mono:
+        tier = "TIER_2_LATTICE_MONOCULTURE"
+    elif posture in ("HYBRID_TRANSITION_PARTIAL", "SINGLE_NON_LATTICE_PQC") or hybrid_kex:
+        tier = "TIER_1_HYBRID_TRANSITION"
+    elif not classical_risk and infra_critical == 0 and infra_warnings == 0:
+        tier = "TIER_1_OBSERVE_BASELINE"
+    else:
+        tier = "TIER_0_CLASSICAL_EXPOSED"
+
+    ratchet_ok = bool(ratchet and ratchet.get("ratchet_passed"))
+    blockers: List[str] = []
+    if norm_mode == "observe":
+        policy_passed = True
+    elif norm_mode == "hybrid":
+        if classical_risk:
+            blockers.append("CLASSICAL_ONLY_NO_PQC_TRANSITION")
+        if infra_critical > 0:
+            blockers.append(f"INFRA_CRITICAL_PERIMETER({infra_critical})")
+        policy_passed = (len(blockers) == 0) or ratchet_ok
+    else:  # enforce
+        if classical_risk:
+            blockers.append("CLASSICAL_EXPOSURE_PRESENT")
+        if lattice_mono:
+            blockers.append("LATTICE_MONOCULTURE_NO_ORTHOGONAL_BACKUP")
+        if infra_critical > 0:
+            blockers.append(f"INFRA_CRITICAL_PERIMETER({infra_critical})")
+        if not hygiene_clean:
+            blockers.append("UNICODE_HYGIENE_VIOLATION")
+        if not polyphonic:
+            blockers.append("MULTI_BASIS_PQC_NOT_ACHIEVED")
+        policy_passed = len(blockers) == 0
+
+    rule_ids = {str(x.get("rule_id") or "") for x in (infra.get("findings") or [])}
+    steps: List[str] = []
+    if "KPF-INFRA-PRIVATE-KEY-EXPOSED" in rule_ids:
+        steps.append("Remove committed PEM private key files from repository and rotate compromised keys immediately.")
+    if rule_ids & {"KPF-INFRA-TLS-LEGACY-PROTOCOL", "KPF-INFRA-TLS12-ONLY", "KPF-INFRA-TLS-CLASSICAL-GROUPS"}:
+        steps.append("Upgrade TLS configs to TLSv1.3 and enable hybrid PQC KEM groups (e.g. X25519MLKEM768).")
+    if rule_ids & {"KPF-INFRA-SSH-LEGACY-RSA", "KPF-INFRA-SSH-CLASSICAL-KEX", "KPF-INFRA-SSH-WEAK-KEX", "KPF-INFRA-SSH-RSA-KEY", "KPF-INFRA-SSH-WEAK-KEY"}:
+        steps.append("Replace ssh-rsa/ssh-dss SSH keys with Ed25519 + enable KexAlgorithms mlkem768x25519-sha256.")
+    if rule_ids & {"KPF-INFRA-X509-RSA", "KPF-INFRA-X509-RSA-WEAK", "KPF-INFRA-X509-SHA1", "KPF-INFRA-X509-CLASSICAL-ECC", "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL"}:
+        steps.append("Migrate X.509 / cert-manager certificates off SHA-1 / RSA-<2048 and stage PQC/hybrid certificate chains.")
+    if lattice_mono:
+        steps.append("Break structured-lattice monoculture by adding an orthogonal hash-based (SLH-DSA/WOTS+) or code-based fallback.")
+    if classical_risk and not steps:
+        steps.append("Inventory classical RSA/ECDSA dependencies with --write-baseline and adopt --mode hybrid transition.")
+    if not steps:
+        steps.append("Perimeter and multi-basis posture are clean; keep --mode enforce active in CI.")
+
+    return {
+        "policy_mode": norm_mode,
+        "current_tier": tier,
+        "policy_passed": policy_passed,
+        "ratchet_waiver_applied": bool(norm_mode == "hybrid" and blockers and ratchet_ok),
+        "blockers": blockers,
+        "recommended_steps": steps,
+    }
 
 
 def format_sarif_report(report: Dict[str, Any]) -> Dict[str, Any]:
-    """Export CIRG posture + Unicode BiDi hygiene findings as SARIF 2.1.0."""
+    """Export CIRG posture, infra perimeter & Unicode BiDi hygiene findings as SARIF 2.1.0."""
     rules_map: Dict[str, Dict[str, Any]] = {}
     results: List[Dict[str, Any]] = []
 
     posture = str(report.get("posture") or "")
     classical_risk = bool(report.get("classical_exposure_risk"))
     lattice_mono = bool(report.get("lattice_monoculture_risk"))
+    ratchet = report.get("ratchet")
+    new_fp_set = set((ratchet or {}).get("new_fingerprints") or []) if isinstance(ratchet, dict) else set()
+    has_ratchet = isinstance(ratchet, dict)
 
     def ensure_rule(rule_id: str, short_desc: str, level: str) -> None:
         if rule_id not in rules_map:
@@ -997,56 +1742,64 @@ def format_sarif_report(report: Dict[str, Any]) -> Dict[str, Any]:
                 "defaultConfiguration": {"level": level},
             }
 
+    def add_result(
+        rule_id: str,
+        level: str,
+        text: str,
+        uri: str,
+        start_line: int,
+        start_col: Optional[int] = None,
+        fp: str = "",
+    ) -> None:
+        region: Dict[str, Any] = {"startLine": max(1, int(start_line))}
+        if start_col is not None and int(start_col) >= 1:
+            region["startColumn"] = int(start_col)
+        entry: Dict[str, Any] = {
+            "ruleId": rule_id,
+            "level": level,
+            "message": {"text": text},
+            "locations": [{
+                "physicalLocation": {
+                    "artifactLocation": {"uri": str(uri)},
+                    "region": region,
+                }
+            }],
+        }
+        if has_ratchet and fp:
+            entry["baselineState"] = "new" if fp in new_fp_set else "unchanged"
+        results.append(entry)
+
     for fnd in report.get("findings") or []:
         fam = fnd.get("family", "")
         fkind = fnd.get("file_kind", "code")
         if fkind == "docs" and report.get("scoring_basis") == "code_and_manifests":
             continue
+        fp = str(fnd.get("fingerprint") or compute_finding_fingerprint(fnd))
         if fam == "CLASSICAL_ASYMMETRIC" and (classical_risk or posture != "POLYPHONIC_MULTI_BASIS_READY"):
             rid = str(fnd["rule_id"])
             lvl = "error" if classical_risk else "warning"
             ensure_rule(rid, "Classical asymmetric cryptography exposed to quantum Shor-style breaks", lvl)
-            results.append({
-                "ruleId": rid,
-                "level": lvl,
-                "message": {"text": f"Detected {fnd['algorithm']} in {fkind} ({fnd['file']}:{fnd['line']})"},
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": {"uri": str(fnd["file"])},
-                        "region": {"startLine": int(fnd["line"])},
-                    }
-                }],
-            })
+            add_result(rid, lvl, f"Detected {fnd['algorithm']} in {fkind} ({fnd['file']}:{fnd['line']})", fnd["file"], fnd["line"], fp=fp)
         elif fam == "STRUCTURED_LATTICE_PQC" and lattice_mono:
             rid = "KPF-CIRG-LATTICE-MONOCULTURE"
             ensure_rule(rid, "Structured-lattice PQC used without an orthogonal non-lattice backup", "warning")
-            results.append({
-                "ruleId": rid,
-                "level": "warning",
-                "message": {"text": f"Lattice monoculture risk: {fnd['algorithm']} without hash-based/code-based diversity ({fnd['file']}:{fnd['line']})"},
-                "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": {"uri": str(fnd["file"])},
-                        "region": {"startLine": int(fnd["line"])},
-                    }
-                }],
-            })
+            add_result(rid, "warning", f"Lattice monoculture risk: {fnd['algorithm']} without hash-based/code-based diversity ({fnd['file']}:{fnd['line']})", fnd["file"], fnd["line"], fp=fp)
+
+    for inf in (report.get("infrastructure") or {}).get("findings") or []:
+        sev = str(inf.get("severity") or "warning")
+        if sev not in ("error", "warning"):
+            continue
+        rid = str(inf["rule_id"])
+        fp = str(inf.get("fingerprint") or compute_finding_fingerprint(inf))
+        ensure_rule(rid, f"Infrastructure perimeter quantum readiness issue ({inf.get('category', 'INFRA')})", sev)
+        add_result(rid, sev, str(inf.get("message") or rid), inf["file"], inf.get("line", 1), fp=fp)
 
     for hyg in (report.get("hygiene") or {}).get("findings") or []:
         rid = str(hyg["rule_id"])
         lvl = "error" if hyg.get("severity") == "error" else "warning"
+        fp = str(hyg.get("fingerprint") or compute_finding_fingerprint(hyg))
         ensure_rule(rid, "Unicode BiDi override (CVE-2021-42574), zero-width char, or stray script token", lvl)
-        results.append({
-            "ruleId": rid,
-            "level": lvl,
-            "message": {"text": str(hyg.get("message") or rid)},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": str(hyg["file"])},
-                    "region": {"startLine": int(hyg["line"]), "startColumn": int(hyg["col"])},
-                }
-            }],
-        })
+        add_result(rid, lvl, str(hyg.get("message") or rid), hyg["file"], hyg.get("line", 1), hyg.get("col"), fp=fp)
 
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
@@ -1066,7 +1819,7 @@ def format_sarif_report(report: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def format_cyclonedx_cbom(report: Dict[str, Any]) -> Dict[str, Any]:
-    """Export detected cryptographic algorithms as a CycloneDX 1.6 CBOM JSON document."""
+    """Export detected cryptographic code & infra assets as a CycloneDX 1.6 CBOM JSON document."""
     seed_hex = shake256_hex(json.dumps({"target": report.get("target"), "families": report.get("families")}, sort_keys=True), 16)
     serial_uuid = f"{seed_hex[0:8]}-{seed_hex[8:12]}-4{seed_hex[13:16]}-8{seed_hex[17:20]}-{seed_hex[20:32]}"
     components: List[Dict[str, Any]] = []
@@ -1092,6 +1845,40 @@ def format_cyclonedx_cbom(report: Dict[str, Any]) -> Dict[str, Any]:
                 ],
             })
 
+    seen_infra_refs: set[str] = set()
+    for inf in (report.get("infrastructure") or {}).get("findings") or []:
+        rid = str(inf.get("rule_id") or "")
+        detail = str(inf.get("detail") or inf.get("algorithm") or "")
+        f_path = str(inf.get("file") or "")
+        b_ref = f"infra:{rid}:{detail}:{f_path}"
+        if b_ref in seen_infra_refs:
+            continue
+        seen_infra_refs.add(b_ref)
+        components.append({
+            "type": "cryptographic-asset",
+            "bom-ref": b_ref,
+            "name": f"{detail} ({f_path})" if detail else f_path,
+            "cryptoProperties": {
+                "assetType": str(inf.get("asset_type") or "related-crypto-material"),
+            },
+            "properties": [
+                {"name": "kpf432:layer", "value": "infra"},
+                {"name": "kpf432:ruleId", "value": rid},
+                {"name": "kpf432:detail", "value": detail},
+                {"name": "kpf432:severity", "value": str(inf.get("severity") or "")},
+            ],
+        })
+
+    migration = report.get("migration") or {}
+    comp_props = [
+        {"name": "kpf432:diversityScore", "value": str(report.get("diversity_score", 0.0))},
+        {"name": "kpf432:posture", "value": str(report.get("posture", ""))},
+        {"name": "kpf432:scoringBasis", "value": str(report.get("scoring_basis", ""))},
+    ]
+    if migration:
+        comp_props.append({"name": "kpf432:migrationTier", "value": str(migration.get("current_tier", ""))})
+        comp_props.append({"name": "kpf432:policyMode", "value": str(migration.get("policy_mode", ""))})
+
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -1108,11 +1895,7 @@ def format_cyclonedx_cbom(report: Dict[str, Any]) -> Dict[str, Any]:
             "component": {
                 "type": "application",
                 "name": str(report.get("target") or "repository"),
-                "properties": [
-                    {"name": "kpf432:diversityScore", "value": str(report.get("diversity_score", 0.0))},
-                    {"name": "kpf432:posture", "value": str(report.get("posture", ""))},
-                    {"name": "kpf432:scoringBasis", "value": str(report.get("scoring_basis", ""))},
-                ],
+                "properties": comp_props,
             },
         },
         "components": components,
@@ -1195,15 +1978,20 @@ def render_cirg_badge_svg(score: float, posture: str) -> str:
 
 
 def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[str, Any]) -> str:
-    """Builds a clean Markdown CIRG Algorithm Diversity & Hygiene Certificate sealed with SHAKE256."""
+    """Builds a clean Markdown CIRG Algorithm Diversity, Perimeter & Hygiene Certificate sealed with SHAKE256."""
     canonical_digest = shake256_hex(json.dumps(report, sort_keys=True, ensure_ascii=False), 32)
     hygiene = report.get("hygiene") or {}
+    infra = report.get("infrastructure") or {}
+    mig = report.get("migration") or {}
+    ratchet = report.get("ratchet")
     lines = [
-        "# KPF-432 CIRG Algorithm Diversity & Hygiene Certificate",
+        "# KPF-432 CIRG Algorithm Diversity, Perimeter & Hygiene Certificate",
         "",
         f"- **Target:** `{report.get('target', '')}` (`scoring_basis`: `{report.get('scoring_basis', 'code_and_manifests')}`)",
         f"- **Diversity Score (0-100):** **{report.get('diversity_score', 0.0)}**",
         f"- **Cryptographic Posture:** `{report.get('posture', '')}`",
+        f"- **Migration Maturity Tier:** `{mig.get('current_tier', 'N/A')}` (`mode={mig.get('policy_mode', 'observe')}`, `policy_passed={mig.get('policy_passed', True)}`)",
+        f"- **Infrastructure Perimeter:** `files={infra.get('infra_files_scanned', 0)}`, `critical={infra.get('critical_count', 0)}`, `warnings={infra.get('warning_count', 0)}`, `hybrid_pqc_kex={infra.get('hybrid_pqc_kex_detected', False)}`",
         f"- **Lattice Monoculture Risk:** `{report.get('lattice_monoculture_risk', False)}`",
         f"- **Classical Quantum Exposure:** `{report.get('classical_exposure_risk', False)}`",
         f"- **Polyphonic Hybrid Ready:** `{report.get('polyphonic_hybrid_ready', False)}`",
@@ -1211,11 +1999,20 @@ def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[
         f"- **License Tier:** `{license_info.get('tier', 'OPEN_SOURCE_CORE')}` (Commercial Authorized: `{license_info.get('commercial_authorized', False)}`)",
         f"- **Report Seal (SHAKE256-256):** `{canonical_digest}`",
         "",
+    ]
+    if isinstance(ratchet, dict):
+        lines.extend([
+            "## Ratchet Baseline Diff",
+            "",
+            f"- **Ratchet Passed:** `{ratchet.get('ratchet_passed', True)}` (`new_findings={ratchet.get('new_findings_count', 0)}`, `resolved={ratchet.get('resolved_count', 0)}`, `unchanged={ratchet.get('unchanged_count', 0)}`, `score_delta={ratchet.get('score_delta', 0.0):+}`)",
+            "",
+        ])
+    lines.extend([
         "## Detected Cryptographic Families",
         "",
         "| Family | Detected | Algorithms |",
         "| :--- | :---: | :--- |",
-    ]
+    ])
     families = report.get("families") or {}
     for fam in (
         "STRUCTURED_LATTICE_PQC",
@@ -1228,8 +2025,58 @@ def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[
         det = "YES" if info.get("detected") else "NO"
         algos = ", ".join(f"{k} ({v})" for k, v in (info.get("algorithms") or {}).items()) or "none"
         lines.append(f"| `{fam}` | `{det}` | {algos} |")
+    steps = mig.get("recommended_steps") or []
+    if steps:
+        lines.extend(["", "## Recommended Migration Steps", ""])
+        for st_line in steps:
+            lines.append(f"- {st_line}")
     lines.extend(["", f"Generated offline with zero external dependencies by KPF-432 v{VERSION} (SHAKE256).", ""])
     return "\n".join(lines)
+
+
+def _der_tlv(tag: int, val: bytes) -> bytes:
+    n = len(val)
+    if n < 0x80:
+        lb = bytes([n])
+    elif n < 0x100:
+        lb = bytes([0x81, n])
+    else:
+        lb = bytes([0x82, (n >> 8) & 0xFF, n & 0xFF])
+    return bytes([tag]) + lb + val
+
+
+def _der_oid_bytes(dotted: str) -> bytes:
+    parts = [int(p) for p in dotted.split(".")]
+    out = bytearray([parts[0] * 40 + parts[1]])
+    for arc in parts[2:]:
+        if arc == 0:
+            out.append(0)
+            continue
+        chunks: List[int] = []
+        v = arc
+        while v:
+            chunks.append(v & 0x7F)
+            v >>= 7
+        for i in range(len(chunks) - 1, -1, -1):
+            b = chunks[i] | (0x80 if i > 0 else 0)
+            out.append(b)
+    return bytes(out)
+
+
+def _build_selftest_pem_cert(sig_oid: str, spki_oid: str, rsa_bits: int = 0) -> str:
+    alg_sig = _der_tlv(0x30, _der_tlv(0x06, _der_oid_bytes(sig_oid)))
+    if rsa_bits > 0:
+        mod_bytes = bytearray([0x80 | 0x01]) + bytearray(rsa_bits // 8 - 1)
+        mod_int = _der_tlv(0x02, b"\x00" + bytes(mod_bytes))
+        exp_int = _der_tlv(0x02, b"\x01\x00\x01")
+        rsa_pub_seq = _der_tlv(0x30, mod_int + exp_int)
+        spki = _der_tlv(0x30, _der_tlv(0x30, _der_tlv(0x06, _der_oid_bytes(spki_oid))) + _der_tlv(0x03, b"\x00" + rsa_pub_seq))
+    else:
+        spki = _der_tlv(0x30, _der_tlv(0x30, _der_tlv(0x06, _der_oid_bytes(spki_oid))) + _der_tlv(0x03, b"\x00\x01\x02\x03"))
+    tbs = _der_tlv(0x30, spki)
+    cert_der = _der_tlv(0x30, tbs + alg_sig + _der_tlv(0x03, b"\x00\xaa"))
+    b64 = base64.encodebytes(cert_der).decode("ascii").strip()
+    return f"-----BEGIN CERTIFICATE-----\n{b64}\n-----END CERTIFICATE-----\n"
 
 
 def run_self_test() -> Dict[str, Any]:
@@ -1240,7 +2087,7 @@ def run_self_test() -> Dict[str, Any]:
         == "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f"
     )
 
-    kp = hybrid_keygen(b"kpf432-v110-standalone-self-test")
+    kp = hybrid_keygen(b"kpf432-v120-standalone-self-test")
     msg1 = b"CIRG Algorithm Diversity: Module-LWE (k=4,l=4) AND Stateful WOTS+/Merkle (H=6)"
     msg2 = b"Second message uses strictly monotonic leaf_idx=1"
 
@@ -1271,7 +2118,7 @@ def run_self_test() -> Dict[str, Any]:
     bad_wots["wots_merkle_sig"]["r_hex"] = ("0" if bad_wots["wots_merkle_sig"]["r_hex"][0] != "0" else "1") + bad_wots["wots_merkle_sig"]["r_hex"][1:]
     ver_bad_wots = hybrid_verify(kp["public_key"], msg1, bad_wots)
 
-    # Unicode BiDi hygiene + SARIF + CBOM check in temp dir
+    # Unicode BiDi hygiene + Infra perimeter (DER X.509, OpenSSH, TLS/SSH) + SARIF + CBOM + Ratchet
     with tempfile.TemporaryDirectory() as tmpd:
         tp = Path(tmpd)
         (tp / "sample.py").write_text(
@@ -1279,9 +2126,36 @@ def run_self_test() -> Dict[str, Any]:
             "# stray token: \u6536\u8d77\n",
             encoding="utf-8",
         )
+        (tp / "rsa_server.pem").write_text(
+            _build_selftest_pem_cert("1.2.840.113549.1.1.11", "1.2.840.113549.1.1.1", rsa_bits=2048),
+            encoding="utf-8",
+        )
+        (tp / "mldsa.pem").write_text(
+            _build_selftest_pem_cert("2.16.840.1.101.3.4.3.18", "2.16.840.1.101.3.4.3.18"),
+            encoding="utf-8",
+        )
+        ssh_kt = b"ssh-rsa"
+        ssh_e = b"\x01\x00\x01"
+        ssh_n = b"\x00\x81" + (b"\x00" * 255)
+        ssh_wire = struct.pack(">I", len(ssh_kt)) + ssh_kt + struct.pack(">I", len(ssh_e)) + ssh_e + struct.pack(">I", len(ssh_n)) + ssh_n
+        (tp / "authorized_keys").write_text(f"ssh-rsa {base64.b64encode(ssh_wire).decode('ascii')} ops@box\n", encoding="utf-8")
+        (tp / "nginx.conf").write_text("ssl_protocols TLSv1.1 TLSv1.2;\nssl_ecdh_curve X25519;\n", encoding="utf-8")
+        (tp / "sshd_config").write_text("KexAlgorithms mlkem768x25519-sha256\n", encoding="utf-8")
+
         rep = audit_directory_diversity(tp)
-        sarif = format_sarif_report(rep)
-        cbom = format_cyclonedx_cbom(rep)
+        baseline = build_baseline_snapshot(rep)
+        rat_unchanged = evaluate_ratchet_baseline(rep, baseline)
+
+        # Simulate regression: new Dockerfile keygen line
+        (tp / "Dockerfile").write_text("RUN openssl genrsa -out /tmp/k.pem 2048\n", encoding="utf-8")
+        rep2 = audit_directory_diversity(tp)
+        rat_regressed = evaluate_ratchet_baseline(rep2, baseline)
+        rep2["ratchet"] = rat_regressed
+        mig_hybrid = evaluate_migration_policy(rep, mode="hybrid", ratchet=rat_unchanged)
+        mig_enforce = evaluate_migration_policy(rep2, mode="enforce", ratchet=rat_regressed)
+
+        sarif = format_sarif_report(rep2)
+        cbom = format_cyclonedx_cbom(rep2)
         hyg_cats = {f["category"] for f in rep["hygiene"]["findings"]}
         hygiene_ok = (
             not rep["hygiene"]["clean"]
@@ -1289,15 +2163,51 @@ def run_self_test() -> Dict[str, Any]:
             and "ZERO_WIDTH" in hyg_cats
             and "STRAY_CJK_UI_TOKEN" in hyg_cats
         )
-        sarif_ok = sarif.get("version") == "2.1.0" and len(sarif["runs"][0]["results"]) >= 3
-        cbom_ok = cbom.get("bomFormat") == "CycloneDX" and cbom.get("specVersion") == "1.6" and len(cbom["components"]) >= 1
+        infra_rules = {f["rule_id"] for f in rep["infrastructure"]["findings"]}
+        infra_details = {f.get("detail") for f in rep["infrastructure"]["findings"]}
+        infra_perimeter_ok = (
+            "KPF-INFRA-X509-RSA" in infra_rules
+            and "RSA-2048" in infra_details
+            and "KPF-INFRA-X509-PQC-READY" in infra_rules
+            and "KPF-INFRA-SSH-RSA-KEY" in infra_rules
+            and "ssh-rsa-2048" in infra_details
+            and "KPF-INFRA-TLS-LEGACY-PROTOCOL" in infra_rules
+            and "KPF-INFRA-SSH-HYBRID-KEX" in infra_rules
+            and rep["infrastructure"]["hybrid_pqc_kex_detected"] is True
+            and rep["infrastructure"]["pqc_certificates_detected"] is True
+        )
+        ratchet_baseline_ok = (
+            rat_unchanged["ratchet_passed"] is True
+            and rat_unchanged["new_findings_count"] == 0
+            and rat_regressed["ratchet_passed"] is False
+            and rat_regressed["new_findings_count"] >= 1
+            and any(r.get("baselineState") == "new" for r in sarif["runs"][0]["results"])
+        )
+        tiered_policy_ok = (
+            mig_hybrid["policy_passed"] is True
+            and mig_hybrid["ratchet_waiver_applied"] is True
+            and mig_enforce["policy_passed"] is False
+        )
+        sarif_ok = sarif.get("version") == "2.1.0" and len(sarif["runs"][0]["results"]) >= 5
+        cbom_ok = (
+            cbom.get("bomFormat") == "CycloneDX"
+            and cbom.get("specVersion") == "1.6"
+            and any((c.get("cryptoProperties") or {}).get("assetType") == "certificate" for c in cbom["components"])
+        )
 
     lic_free = validate_license_key("")
     lic_team = validate_license_key("KPF432-TEAM-VERIFIED0001")
     lic_ent = validate_license_key("KPF432-ENT-VERIFIED0001")
     badge_svg = render_cirg_badge_svg(100.0, "POLYPHONIC_MULTI_BASIS_READY")
     cert_md = format_compliance_certificate_md(
-        {"target": "self-test", "diversity_score": 100.0, "posture": "POLYPHONIC_MULTI_BASIS_READY", "families": {}, "hygiene": {"clean": True, "error_count": 0, "warning_count": 0}},
+        {
+            "target": "self-test",
+            "diversity_score": 100.0,
+            "posture": "POLYPHONIC_MULTI_BASIS_READY",
+            "families": {},
+            "hygiene": {"clean": True, "error_count": 0, "warning_count": 0},
+            "migration": {"current_tier": "TIER_3_MULTI_BASIS_READY", "policy_mode": "enforce", "policy_passed": True},
+        },
         lic_team,
     )
 
@@ -1314,6 +2224,9 @@ def run_self_test() -> Dict[str, Any]:
         and ver_bad_wots["wots_merkle_valid"] is False
         and ver_bad_wots["mlwe_valid"] is True
         and hygiene_ok
+        and infra_perimeter_ok
+        and ratchet_baseline_ok
+        and tiered_policy_ok
         and sarif_ok
         and cbom_ok
         and lic_free["tier"] == "OPEN_SOURCE_CORE"
@@ -1335,6 +2248,9 @@ def run_self_test() -> Dict[str, Any]:
         "tamper_lattice_rejected": not ver_bad_lattice["valid"],
         "tamper_wots_rejected": not ver_bad_wots["valid"],
         "hygiene_detector_ok": hygiene_ok,
+        "infra_perimeter_ok": infra_perimeter_ok,
+        "ratchet_baseline_ok": ratchet_baseline_ok,
+        "tiered_policy_ok": tiered_policy_ok,
         "sarif_v21_ok": sarif_ok,
         "cyclonedx_cbom_v16_ok": cbom_ok,
     }
@@ -1367,6 +2283,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--fail-on-hygiene", action="store_true", help="Exit with code 3 if Unicode/BiDi/stray-token hygiene findings exist")
     parser.add_argument("--license-key", default="", help="Optional Polar.sh / Creem.io commercial license key (or KPF432_LICENSE_KEY env)")
     parser.add_argument("--min-score", type=float, default=0.0, help="Fail with exit code 2 if diversity score is below threshold")
+    parser.add_argument("--mode", choices=("observe", "hybrid", "enforce"), default="observe", help="Crypto-agility migration gate mode (observe|hybrid|enforce)")
+    parser.add_argument("--write-baseline", default="", help="Optional output JSON path for a progressive ratchet baseline snapshot")
+    parser.add_argument("--baseline", default="", help="Optional baseline JSON path to block new crypto/infra regressions (exit code 5)")
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -1419,6 +2338,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lic_val = str(args.license_key or os.environ.get("KPF432_LICENSE_KEY", "")).strip()
         lic_info = validate_license_key(lic_val)
         report["license"] = lic_info
+
+        ratchet_res: Optional[Dict[str, Any]] = None
+        if args.baseline:
+            base_doc = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+            ratchet_res = evaluate_ratchet_baseline(report, base_doc)
+            report["ratchet"] = ratchet_res
+
+        report["migration"] = evaluate_migration_policy(report, mode=args.mode, ratchet=ratchet_res)
+
+        if args.write_baseline:
+            _atomic_write_text(
+                Path(args.write_baseline),
+                json.dumps(build_baseline_snapshot(report), ensure_ascii=False, indent=2),
+            )
+
         raw = json.dumps(report, ensure_ascii=False, indent=2)
         if args.out:
             _atomic_write_text(Path(args.out), raw)
@@ -1434,6 +2368,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _atomic_write_text(Path(args.cert_md), format_compliance_certificate_md(report, lic_info))
         if args.fail_on_hygiene and not report["hygiene"]["clean"]:
             return 3
+        if ratchet_res is not None and not ratchet_res["ratchet_passed"]:
+            return 5
+        if not report["migration"]["policy_passed"]:
+            return 4
         if float(report["diversity_score"]) < float(args.min_score):
             return 2
         return 0
