@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kpf432-shield"
+version = "1.2.0"
+description = "Zero-dependency PQC algorithm diversity auditor (CycloneDX CBOM, SARIF 2.1.0, ASN.1 DER X.509, OpenSSH, TLS), tiered crypto-agility ratchet, and dual-orthogonal SHAKE256 signer."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [
+  {name = "Ihor Dietochevskyi (OMNISAVALON)"},
+]
+keywords = [
+  "post-quantum-cryptography",
+  "pqc",
+  "cbom",
+  "sarif",
+  "nis2",
+  "devsecops",
+  "x509",
+  "shake256",
+  "module-lwe",
+  "wots-plus",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security :: Cryptography",
+]
+dependencies = []
+
+[project.scripts]
+kpf432-shield = "kpf432_shield:main"
+
+[project.urls]
+Homepage = "https://github.com/OMNISAVALON/kpf432-pqc-shield"
+Repository = "https://github.com/OMNISAVALON/kpf432-pqc-shield"
+Issues = "https://github.com/OMNISAVALON/kpf432-pqc-shield/issues"
+Changelog = "https://github.com/OMNISAVALON/kpf432-pqc-shield/blob/main/ROADMAP.md"
+
+[tool.setuptools]
+py-modules = ["kpf432_shield"]
