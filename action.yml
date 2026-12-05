@@ -25,6 +25,14 @@ inputs:
     description: "Optional path to write an updated ratchet baseline JSON snapshot"
     required: false
     default: ""
+  probe_targets:
+    description: "Optional space/comma-separated live TLS endpoints (host[:port]) to probe"
+    required: false
+    default: ""
+  report_html_path:
+    description: "Optional output path for the self-contained Executive HTML/PDF audit report"
+    required: false
+    default: ""
   fail_on_hygiene:
     description: "Fail the workflow if CVE-2021-42574 BiDi overrides, zero-width, or stray CJK tokens are detected (true/false)"
     required: false
@@ -77,6 +85,9 @@ outputs:
   ratchet_passed:
     description: "Whether the ratchet baseline check passed (true/false)"
     value: ${{ steps.kpf_run.outputs.ratchet_passed }}
+  report_html_path:
+    description: "Path to generated Executive HTML audit report (when requested)"
+    value: ${{ steps.kpf_run.outputs.report_html_path }}
 runs:
   using: "composite"
   steps:
@@ -104,10 +115,21 @@ runs:
         if [ -n "${{ inputs.write_baseline_path }}" ]; then
           WRITE_BASELINE_ARG="--write-baseline ${{ inputs.write_baseline_path }}"
         fi
+        PROBE_ARGS=""
+        if [ -n "${{ inputs.probe_targets }}" ]; then
+          for tgt in $(echo "${{ inputs.probe_targets }}" | tr ',' ' '); do
+            PROBE_ARGS="$PROBE_ARGS --probe $tgt"
+          done
+        fi
+        HTML_ARG=""
+        HTML_OUT="${{ inputs.report_html_path }}"
+        if [ -n "$HTML_OUT" ]; then
+          HTML_ARG="--report-html $HTML_OUT"
+        fi
         SARIF_FILE="${{ inputs.output_dir }}/cirg-audit.sarif"
         CBOM_FILE="${{ inputs.output_dir }}/cirg-cbom.json"
         REPORT_FILE="${{ inputs.output_dir }}/cirg-diversity-report.json"
-        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --mode "${{ inputs.mode }}" --min-score "${{ inputs.min_score }}" --out "$REPORT_FILE" --sarif "$SARIF_FILE" --cbom "$CBOM_FILE" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG $HYGIENE_ARG $BASELINE_ARG $WRITE_BASELINE_ARG
+        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --mode "${{ inputs.mode }}" --min-score "${{ inputs.min_score }}" --out "$REPORT_FILE" --sarif "$SARIF_FILE" --cbom "$CBOM_FILE" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG $HYGIENE_ARG $BASELINE_ARG $WRITE_BASELINE_ARG $PROBE_ARGS $HTML_ARG
         SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "$REPORT_FILE")
         POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "$REPORT_FILE")
         HYGIENE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("true" if (d.get("hygiene") or {}).get("clean", True) else "false")' "$REPORT_FILE")
@@ -124,6 +146,7 @@ runs:
         echo "migration_tier=$MIG_TIER" >> "$GITHUB_OUTPUT"
         echo "infra_findings_count=$INFRA_CNT" >> "$GITHUB_OUTPUT"
         echo "ratchet_passed=$RATCHET_OK" >> "$GITHUB_OUTPUT"
+        echo "report_html_path=$HTML_OUT" >> "$GITHUB_OUTPUT"
         if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
           python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
         fi
