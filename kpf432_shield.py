@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, CBOM/SARIF & Hygiene CLI (v1.2.0)
-========================================================================================
-100% pure Python 3.12 stdlib (0 external packages, 0 network calls, 0 tracking):
+KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, TLS Probe, HTML & MCP (v1.3.0)
+=========================================================================================
+100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
 - Root 1: Structured algebraic lattice Module-LWE / Module-SIS (q=8380417, n=256, k=4, l=4, NTT)
 - Root 2: Stateful hash-tree WOTS+ (w=16, L=67) + Merkle tree (H=6, 64 one-time leaves)
 - Strict Dual-Orthogonal Conjunction (requires BOTH independent roots to pass)
 - Infrastructure Perimeter Scanner: pure-Python ASN.1 DER X.509 & OpenSSH wire parsers,
-  TLS/Nginx/HAProxy/OpenSSL, sshd_config, Kubernetes cert-manager, Dockerfile keygen checks
+  TLS/Nginx/HAProxy/OpenSSL (<3.5), WireGuard PSK, sshd_config, Kubernetes cert-manager, Dockerfile
+- Live TLS Endpoint Probe (--probe / --probe-file): TLS protocol, cipher, cert DER bits & CDN vs self-hosted
+- Executive HTML/PDF Report (--report-html) + Built-in stdio MCP Server (--mcp) for AI agents
 - Tiered Crypto-Agility Policy Modes (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline
 - CIRG Algorithm Diversity Auditor + CycloneDX 1.6 CBOM + SARIF 2.1.0 (`baselineState`) export
 - Deterministic Unicode Hygiene Gate (CVE-2021-42574 BiDi overrides, zero-width, stray tokens)
@@ -26,17 +28,21 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
 import re
+import socket
+import ssl
 import struct
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -673,6 +679,7 @@ _CRYPTO_FAMILIES = {
         ("ED25519", r"\bEd25519\b|ed25519-dalek"),
         ("X25519", r"\bX25519\b"),
         ("JWT_CLASSICAL", r"\bjsonwebtoken\b|\bPyJWT\b"),
+        ("GOST_ASYMMETRIC", r"\bGOST[\s_-]*R[\s_-]*34\.10\b|\bГОСТ[\s_-]*Р[\s_-]*34\.10\b"),
     ),
     "STRUCTURED_LATTICE_PQC": (
         ("MODULE_LWE", r"\bModule-?LWE\b|\bMLWE\b"),
@@ -701,6 +708,7 @@ _CRYPTO_FAMILIES = {
         ("AES_256_GCM", r"\bAES-?256(?:-?GCM)?\b|\bAES-?GCM\b"),
         ("CHACHA20", r"\bChaCha20(?:-?Poly1305)?\b"),
         ("SHA3_SHAKE", r"\bSHA-?3\b|\bSHAKE(?:128|256)\b|shake_256"),
+        ("STREEBOG", r"\bStreebog\b|\bСтрибог\b|\bGOST[\s_-]*R[\s_-]*34\.11\b"),
         ("LIBOQS_CIRCL", r"\bliboqs\b|\bcircl\b|\bpycryptodome\b|\bcryptography\b"),
     ),
 }
@@ -712,6 +720,7 @@ _CYCLONEDX_PRIMITIVE_MAP = {
     "ED25519": "signature",
     "X25519": "key-agree",
     "JWT_CLASSICAL": "signature",
+    "GOST_ASYMMETRIC": "signature",
     "MODULE_LWE": "signature",
     "ML_KEM": "kem",
     "KYBER": "kem",
@@ -732,6 +741,7 @@ _CYCLONEDX_PRIMITIVE_MAP = {
     "AES_256_GCM": "ae",
     "CHACHA20": "ae",
     "SHA3_SHAKE": "xof",
+    "STREEBOG": "hash",
     "LIBOQS_CIRCL": "other",
 }
 
@@ -1247,6 +1257,56 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                 "algorithm": "RSA", "asset_type": "related-crypto-material", "detail": "CLASSICAL_KEYGEN_CMD",
                 "message": f"Classical RSA/DSA key generation command in {rel_path}:{line_no}",
             })
+
+        # Legacy OpenSSL (< 3.5) version pinning (3.5+ needed for native ML-KEM/ML-DSA/SLH-DSA & X25519MLKEM768)
+        m_ossl = re.search(r"\bopenssl(?:[-=\s]+|==|>=|~=)(1\.\d+(?:\.\d+)?|3\.[0-4](?:\.\d+)?)\b", stripped, re.I)
+        if m_ossl:
+            ver_str = m_ossl.group(1)
+            findings.append({
+                "file": rel_path, "line": line_no, "layer": "infra",
+                "category": "OPENSSL_VERSION", "rule_id": "KPF-INFRA-OPENSSL-PRE-35",
+                "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "ECDH", "asset_type": "protocol", "detail": f"openssl-{ver_str}",
+                "message": f"OpenSSL {ver_str} (< 3.5) lacks native ML-KEM/ML-DSA PQC support ({rel_path}:{line_no})",
+            })
+
+    # WireGuard config check ([Interface] + [Peer] blocks: PresharedKey adds post-quantum symmetric protection)
+    if "[Interface]" in text and "[Peer]" in text:
+        peer_blocks: List[Tuple[int, bool]] = []
+        cur_peer_line: Optional[int] = None
+        cur_has_psk = False
+        for ln_no, ln_raw in enumerate(lines, start=1):
+            st = ln_raw.strip()
+            if not st or st.startswith("#") or st.startswith(";"):
+                continue
+            if st.startswith("["):
+                if cur_peer_line is not None:
+                    peer_blocks.append((cur_peer_line, cur_has_psk))
+                    cur_peer_line = None
+                if st.lower() == "[peer]":
+                    cur_peer_line = ln_no
+                    cur_has_psk = False
+            elif cur_peer_line is not None and re.match(r"^PresharedKey\s*=\s*\S+", st, re.I):
+                cur_has_psk = True
+        if cur_peer_line is not None:
+            peer_blocks.append((cur_peer_line, cur_has_psk))
+        for p_line, has_psk in peer_blocks:
+            if has_psk:
+                findings.append({
+                    "file": rel_path, "line": p_line, "layer": "infra",
+                    "category": "WIREGUARD", "rule_id": "KPF-INFRA-WIREGUARD-PSK-PRESENT",
+                    "severity": "note", "family": "QUANTUM_SAFE_SYMMETRIC",
+                    "algorithm": "CHACHA20", "asset_type": "protocol", "detail": "WIREGUARD_PSK",
+                    "message": f"WireGuard peer uses 256-bit PresharedKey quantum-safe symmetric mixing ({rel_path}:{p_line})",
+                })
+            else:
+                findings.append({
+                    "file": rel_path, "line": p_line, "layer": "infra",
+                    "category": "WIREGUARD", "rule_id": "KPF-INFRA-WIREGUARD-NO-PSK",
+                    "severity": "warning", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "X25519", "asset_type": "protocol", "detail": "WIREGUARD_NO_PSK",
+                    "message": f"WireGuard peer relies on Curve25519 alone without PresharedKey ({rel_path}:{p_line})",
+                })
 
     return findings
 
@@ -1794,6 +1854,16 @@ def format_sarif_report(report: Dict[str, Any]) -> Dict[str, Any]:
         ensure_rule(rid, f"Infrastructure perimeter quantum readiness issue ({inf.get('category', 'INFRA')})", sev)
         add_result(rid, sev, str(inf.get("message") or rid), inf["file"], inf.get("line", 1), fp=fp)
 
+    for probe in report.get("tls_probes") or []:
+        uri = f"tls://{probe.get('host', 'unknown')}:{probe.get('port', 443)}"
+        for pf in probe.get("findings") or []:
+            sev = str(pf.get("severity") or "warning")
+            if sev not in ("error", "warning"):
+                continue
+            rid = str(pf["rule_id"])
+            ensure_rule(rid, f"Live TLS endpoint cryptographic posture ({pf.get('category', 'TLS_PROBE')})", sev)
+            add_result(rid, sev, str(pf.get("message") or rid), uri, 1)
+
     for hyg in (report.get("hygiene") or {}).get("findings") or []:
         rid = str(hyg["rule_id"])
         lvl = "error" if hyg.get("severity") == "error" else "warning"
@@ -1866,6 +1936,25 @@ def format_cyclonedx_cbom(report: Dict[str, Any]) -> Dict[str, Any]:
                 {"name": "kpf432:ruleId", "value": rid},
                 {"name": "kpf432:detail", "value": detail},
                 {"name": "kpf432:severity", "value": str(inf.get("severity") or "")},
+            ],
+        })
+
+    for probe in report.get("tls_probes") or []:
+        target_label = f"{probe.get('host', 'unknown')}:{probe.get('port', 443)}"
+        components.append({
+            "type": "cryptographic-asset",
+            "bom-ref": f"tls-probe:{target_label}",
+            "name": f"TLS Endpoint {target_label} ({probe.get('tls_version') or 'unknown'})",
+            "cryptoProperties": {
+                "assetType": "protocol",
+            },
+            "properties": [
+                {"name": "kpf432:layer", "value": "tls_probe"},
+                {"name": "kpf432:tlsVersion", "value": str(probe.get("tls_version") or "")},
+                {"name": "kpf432:cipher", "value": str(probe.get("cipher_name") or "")},
+                {"name": "kpf432:certDetail", "value": str(probe.get("cert_detail") or "")},
+                {"name": "kpf432:edgeProvider", "value": str(probe.get("edge_provider") or "")},
+                {"name": "kpf432:riskLevel", "value": str(probe.get("risk_level") or "")},
             ],
         })
 
@@ -2026,12 +2115,689 @@ def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[
         algos = ", ".join(f"{k} ({v})" for k, v in (info.get("algorithms") or {}).items()) or "none"
         lines.append(f"| `{fam}` | `{det}` | {algos} |")
     steps = mig.get("recommended_steps") or []
+    probes = report.get("tls_probes") or []
+    if probes:
+        lines.extend([
+            "",
+            "## Live TLS Endpoint Probes",
+            "",
+            "| Endpoint | TLS | Cert | Edge / CDN | Risk |",
+            "| :--- | :---: | :--- | :--- | :---: |",
+        ])
+        for pr in probes:
+            ep = f"`{pr.get('host', '')}:{pr.get('port', 443)}`"
+            tls_v = str(pr.get("tls_version") or ("ERR" if not pr.get("connected") else "unknown"))
+            cert_d = str(pr.get("cert_detail") or pr.get("error") or "-")
+            edge_d = str(pr.get("edge_provider") or "self-hosted")
+            risk_d = str(pr.get("risk_level") or "UNKNOWN")
+            lines.append(f"| {ep} | `{tls_v}` | {cert_d} | {edge_d} | `{risk_d}` |")
     if steps:
         lines.extend(["", "## Recommended Migration Steps", ""])
         for st_line in steps:
             lines.append(f"- {st_line}")
     lines.extend(["", f"Generated offline with zero external dependencies by KPF-432 v{VERSION} (SHAKE256).", ""])
     return "\n".join(lines)
+
+
+# =============================================================================
+# LIVE TLS ENDPOINT PROBE (STDLIB SSL + DER X.509 + EDGE/CDN ATTRIBUTION)
+# =============================================================================
+
+def _normalize_probe_target(target: str) -> Tuple[str, int]:
+    raw = str(target or "").strip()
+    if "://" in raw:
+        raw = raw.split("://", 1)[1]
+    raw = raw.split("/", 1)[0].split("?", 1)[0].strip()
+    if raw.startswith("[") and "]" in raw:
+        host_part, rest = raw[1:].split("]", 1)
+        port = int(rest[1:]) if rest.startswith(":") and rest[1:].isdigit() else 443
+        return host_part, port
+    if ":" in raw and raw.count(":") == 1:
+        h, p = raw.rsplit(":", 1)
+        if p.isdigit():
+            return h.strip(), int(p)
+    return raw, 443
+
+
+def _classify_edge_provider(headers_map: Dict[str, str], issuer_org: str) -> Tuple[str, bool]:
+    low_h = {str(k).lower(): str(v).lower() for k, v in (headers_map or {}).items()}
+    server = low_h.get("server", "")
+    issuer_low = str(issuer_org or "").lower()
+    if "cf-ray" in low_h or "cloudflare" in server or "cloudflare" in issuer_low:
+        return "Cloudflare (managed CDN edge)", True
+    if "fastly" in server or "fastly" in low_h.get("x-served-by", "") or "fastly" in low_h.get("via", ""):
+        return "Fastly (managed CDN edge)", True
+    if "akamai" in server or "akamai" in low_h.get("x-akamai-transformed", ""):
+        return "Akamai (managed CDN edge)", True
+    if "x-amz-cf-id" in low_h or "cloudfront" in low_h.get("via", ""):
+        return "AWS CloudFront (managed CDN edge)", True
+    if server in ("gws", "sffe", "gse") or "google" in issuer_low:
+        return "Google Edge", True
+    return "self-hosted / origin", False
+
+
+def _parse_cert_expiry_days(peer_cert_dict: Optional[Dict[str, Any]]) -> Optional[int]:
+    if not isinstance(peer_cert_dict, dict):
+        return None
+    not_after = peer_cert_dict.get("notAfter")
+    if not not_after:
+        return None
+    try:
+        exp_ts = ssl.cert_time_to_seconds(str(not_after))
+        now_ts = datetime.datetime.now(datetime.timezone.utc).timestamp()
+        return int((exp_ts - now_ts) // 86400)
+    except Exception:
+        return None
+
+
+def _extract_issuer_org(peer_cert_dict: Optional[Dict[str, Any]]) -> str:
+    if not isinstance(peer_cert_dict, dict):
+        return ""
+    for rdn in peer_cert_dict.get("issuer") or ():
+        for k, v in rdn:
+            if k in ("organizationName", "commonName"):
+                return str(v)
+    return ""
+
+
+def _analyze_tls_probe_result(
+    host: str,
+    port: int,
+    *,
+    tls_version: Optional[str],
+    cipher_tuple: Optional[Tuple[Any, ...]],
+    der_cert: Optional[bytes],
+    peer_cert_dict: Optional[Dict[str, Any]],
+    headers_map: Optional[Dict[str, str]],
+    cert_verified: bool,
+    verify_error: str = "",
+    error: str = "",
+) -> Dict[str, Any]:
+    """Analyze a captured TLS handshake & X.509 DER certificate purely in Python stdlib."""
+    if error and not der_cert and not tls_version:
+        return {
+            "host": host,
+            "port": port,
+            "connected": False,
+            "tls_version": None,
+            "cipher_name": None,
+            "cipher_bits": None,
+            "cert_verified": False,
+            "verify_error": verify_error,
+            "cert_detail": "",
+            "cert_rsa_bits": None,
+            "cert_pqc_ready": False,
+            "days_until_expiry": None,
+            "issuer_org": "",
+            "edge_provider": "unreachable",
+            "is_managed_cdn": False,
+            "client_openssl_version": ssl.OPENSSL_VERSION,
+            "risk_level": "HIGH",
+            "error": error,
+            "findings": [{
+                "rule_id": "KPF-PROBE-UNREACHABLE",
+                "severity": "warning",
+                "category": "TLS_PROBE",
+                "message": f"Unable to complete TLS handshake with {host}:{port}: {error}",
+            }],
+        }
+
+    cipher_name = str(cipher_tuple[0]) if cipher_tuple and len(cipher_tuple) >= 1 else ""
+    cipher_bits = int(cipher_tuple[2]) if cipher_tuple and len(cipher_tuple) >= 3 and cipher_tuple[2] else None
+    der_info = _walk_der_oids_and_rsa_bits(der_cert) if der_cert else {"oids": [], "rsa_bits": None}
+    oids = der_info["oids"]
+    rsa_bits = der_info["rsa_bits"]
+    matched = [_X509_OID_MAP[o] for o in oids if o in _X509_OID_MAP]
+    alg_names = [m[0] for m in matched]
+    labels = [m[2] for m in matched]
+    has_rsa = any(a.startswith("RSA") for a in alg_names)
+    has_sha1 = "RSA_SHA1" in alg_names
+    pqc_labels = [lbl for _, fam, lbl in matched if fam in ("STRUCTURED_LATTICE_PQC", "HASH_BASED_PQC")]
+    ecc_labels = [lbl for a, fam, lbl in matched if fam == "CLASSICAL_ASYMMETRIC" and not a.startswith("RSA")]
+
+    if pqc_labels:
+        cert_detail = f"PQC ({', '.join(pqc_labels)})"
+    elif has_rsa:
+        cert_detail = f"RSA-{rsa_bits}" if rsa_bits else "RSA"
+    elif ecc_labels:
+        cert_detail = f"ECC ({ecc_labels[-1]})"
+    else:
+        cert_detail = "unknown"
+
+    days_left = _parse_cert_expiry_days(peer_cert_dict)
+    issuer_org = _extract_issuer_org(peer_cert_dict)
+    edge_provider, is_managed_cdn = _classify_edge_provider(headers_map or {}, issuer_org)
+
+    findings: List[Dict[str, str]] = []
+    if not cert_verified:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-UNVERIFIED",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": f"Certificate verification failed on {host}:{port}: {verify_error or 'untrusted chain'}",
+        })
+    if days_left is not None and days_left < 0:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-EXPIRED",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": f"X.509 certificate expired {-days_left} days ago on {host}:{port}",
+        })
+    if tls_version in ("TLSv1", "TLSv1.0", "TLSv1.1", "SSLv3", "SSLv2"):
+        findings.append({
+            "rule_id": "KPF-PROBE-TLS-LEGACY",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": f"Deprecated protocol {tls_version} negotiated on {host}:{port}",
+        })
+    elif tls_version == "TLSv1.2":
+        findings.append({
+            "rule_id": "KPF-PROBE-TLS12-ONLY",
+            "severity": "warning",
+            "category": "TLS_PROBE",
+            "message": f"{host}:{port} negotiated TLSv1.2 without TLSv1.3 (required for hybrid PQC KEX)",
+        })
+
+    if has_sha1:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-SHA1",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": f"Live certificate on {host}:{port} uses broken SHA-1 RSA signature",
+        })
+    if has_rsa and rsa_bits is not None and rsa_bits < 2048:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-RSA-WEAK",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": f"Live certificate on {host}:{port} uses weak {rsa_bits}-bit RSA modulus",
+        })
+    elif not pqc_labels and (has_rsa or ecc_labels):
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-CLASSICAL",
+            "severity": "warning",
+            "category": "TLS_PROBE",
+            "message": f"Live leaf certificate on {host}:{port} uses classical {cert_detail} (Shor-exposed)",
+        })
+    if pqc_labels:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-PQC-READY",
+            "severity": "note",
+            "category": "TLS_PROBE",
+            "message": f"Live PQC certificate OID active on {host}:{port}: {', '.join(pqc_labels)}",
+        })
+    if is_managed_cdn and tls_version == "TLSv1.3":
+        findings.append({
+            "rule_id": "KPF-PROBE-CDN-EDGE-ONLY",
+            "severity": "note",
+            "category": "TLS_PROBE",
+            "message": f"{host}:{port} is fronted by {edge_provider}; verify origin server & internal East-West TLS separately",
+        })
+
+    severities = {f["severity"] for f in findings}
+    if "error" in severities:
+        risk_level = "CRITICAL"
+    elif "warning" in severities:
+        risk_level = "MODERATE" if tls_version == "TLSv1.3" else "HIGH"
+    else:
+        risk_level = "LOW"
+
+    return {
+        "host": host,
+        "port": port,
+        "connected": True,
+        "tls_version": tls_version,
+        "cipher_name": cipher_name,
+        "cipher_bits": cipher_bits,
+        "cert_verified": cert_verified,
+        "verify_error": verify_error,
+        "cert_detail": cert_detail,
+        "cert_rsa_bits": rsa_bits,
+        "cert_pqc_ready": bool(pqc_labels),
+        "cert_oids": labels,
+        "days_until_expiry": days_left,
+        "issuer_org": issuer_org,
+        "edge_provider": edge_provider,
+        "is_managed_cdn": is_managed_cdn,
+        "client_openssl_version": ssl.OPENSSL_VERSION,
+        "risk_level": risk_level,
+        "error": "",
+        "findings": findings,
+    }
+
+
+def _read_http_head_headers(ssock: ssl.SSLSocket, host: str) -> Dict[str, str]:
+    headers: Dict[str, str] = {}
+    try:
+        ssock.settimeout(2.0)
+        ssock.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: KPF432-Probe/{VERSION}\r\nConnection: close\r\n\r\n".encode("ascii", errors="ignore"))
+        chunks: List[bytes] = []
+        total = 0
+        while total < 8192:
+            chunk = ssock.recv(2048)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+            if b"\r\n\r\n" in b"".join(chunks):
+                break
+        head_txt = b"".join(chunks).split(b"\r\n\r\n", 1)[0].decode("latin-1", errors="ignore")
+        for line in head_txt.splitlines()[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+    except Exception:
+        pass
+    return headers
+
+
+def probe_tls_endpoint(target: str, timeout: float = 8.0) -> Dict[str, Any]:
+    """Probe a live TLS endpoint using stdlib ssl + pure-Python ASN.1 DER X.509 inspection."""
+    host, port = _normalize_probe_target(target)
+    if not host:
+        return _analyze_tls_probe_result(
+            "", port, tls_version=None, cipher_tuple=None, der_cert=None,
+            peer_cert_dict=None, headers_map=None, cert_verified=False, error="EMPTY_HOST",
+        )
+
+    def _connect(verify: bool) -> Tuple[Optional[str], Optional[Tuple[Any, ...]], Optional[bytes], Optional[Dict[str, Any]], Dict[str, str]]:
+        ctx = ssl.create_default_context() if verify else ssl._create_unverified_context()
+        with socket.create_connection((host, port), timeout=timeout) as raw_sock:
+            with ctx.wrap_socket(raw_sock, server_hostname=host) as ssock:
+                tls_v = ssock.version()
+                ciph = ssock.cipher()
+                der_c = ssock.getpeercert(binary_form=True)
+                p_dict = ssock.getpeercert(binary_form=False) if verify else None
+                hdrs = _read_http_head_headers(ssock, host)
+                return tls_v, ciph, der_c, p_dict, hdrs
+
+    try:
+        tls_v, ciph, der_c, p_dict, hdrs = _connect(verify=True)
+        return _analyze_tls_probe_result(
+            host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
+            peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=True,
+        )
+    except ssl.SSLCertVerificationError as ver_exc:
+        try:
+            tls_v, ciph, der_c, p_dict, hdrs = _connect(verify=False)
+            return _analyze_tls_probe_result(
+                host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
+                peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=False,
+                verify_error=str(ver_exc),
+            )
+        except Exception as exc2:
+            return _analyze_tls_probe_result(
+                host, port, tls_version=None, cipher_tuple=None, der_cert=None,
+                peer_cert_dict=None, headers_map=None, cert_verified=False,
+                verify_error=str(ver_exc), error=str(exc2),
+            )
+    except Exception as exc:
+        return _analyze_tls_probe_result(
+            host, port, tls_version=None, cipher_tuple=None, der_cert=None,
+            peer_cert_dict=None, headers_map=None, cert_verified=False, error=str(exc),
+        )
+
+
+def _probe_targets_from_args(probes: Optional[Sequence[str]], probe_file: str, timeout: float) -> List[Dict[str, Any]]:
+    targets: List[str] = []
+    for item in probes or ():
+        for tok in re.split(r"[\s,;]+", str(item or "").strip()):
+            if tok and tok not in targets:
+                targets.append(tok)
+    if probe_file:
+        pf = Path(probe_file)
+        if pf.exists() and pf.is_file():
+            for line in pf.read_text(encoding="utf-8", errors="ignore").splitlines():
+                clean = line.split("#", 1)[0].strip()
+                if clean and clean not in targets:
+                    targets.append(clean)
+    return [probe_tls_endpoint(t, timeout=timeout) for t in targets]
+
+
+# =============================================================================
+# SELF-CONTAINED EXECUTIVE HTML/PDF AUDIT REPORT (ZERO EXTERNAL ASSETS)
+# =============================================================================
+
+def render_executive_html_report(
+    report: Dict[str, Any],
+    license_info: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Render a self-contained, print-ready Executive HTML/PDF PQC & Perimeter Audit Report."""
+    e = html.escape
+    score = float(report.get("diversity_score", 0.0))
+    score_int = int(round(score))
+    posture = str(report.get("posture") or "SYMMETRIC_OR_NON_CRYPTO")
+    target = str(report.get("target") or "live-tls-probe")
+    mig = report.get("migration") or {}
+    infra = report.get("infrastructure") or {}
+    hygiene = report.get("hygiene") or {}
+    ratchet = report.get("ratchet")
+    probes = report.get("tls_probes") or []
+    lic = license_info or report.get("license") or {"tier": "OPEN_SOURCE_CORE", "commercial_authorized": False}
+
+    canonical_digest = shake256_hex(json.dumps(report, sort_keys=True, ensure_ascii=False), 32)
+    accent = "#2ea043" if score >= 80 else ("#b8912e" if score >= 50 else "#cf222e")
+    circ = 263.89
+    dash = max(0.0, min(circ, circ * (1.0 - max(0.0, min(100.0, score)) / 100.0)))
+
+    probe_rows = ""
+    if probes:
+        rows = []
+        for pr in probes:
+            r_lvl = str(pr.get("risk_level") or "HIGH")
+            badge_cls = "ok" if r_lvl == "LOW" else ("warn" if r_lvl in ("MODERATE", "HIGH") else "err")
+            exp_txt = f"{pr['days_until_expiry']}d" if pr.get("days_until_expiry") is not None else "-"
+            rows.append(
+                f"<tr><td><code>{e(str(pr.get('host', '')))}:{e(str(pr.get('port', 443)))}</code></td>"
+                f"<td><code>{e(str(pr.get('tls_version') or ('ERR' if not pr.get('connected') else 'unknown')))}</code></td>"
+                f"<td><code>{e(str(pr.get('cert_detail') or pr.get('error') or '-'))}</code></td>"
+                f"<td>{e(exp_txt)}</td>"
+                f"<td>{e(str(pr.get('edge_provider') or '-'))}</td>"
+                f"<td><span class='pill {badge_cls}'>{e(r_lvl)}</span></td></tr>"
+            )
+        probe_rows = (
+            "<section class='card'><h2>Live TLS Endpoint Audit</h2>"
+            "<table><thead><tr><th>Endpoint</th><th>TLS</th><th>Certificate</th><th>Expiry</th><th>Edge / CDN</th><th>Risk</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table></section>"
+        )
+
+    fam_rows = []
+    families = report.get("families") or {}
+    for fam in ("STRUCTURED_LATTICE_PQC", "HASH_BASED_PQC", "CODE_OR_UNSTRUCTURED_PQC", "QUANTUM_SAFE_SYMMETRIC", "CLASSICAL_ASYMMETRIC"):
+        info = families.get(fam) or {}
+        det = "YES" if info.get("detected") else "NO"
+        algos = ", ".join(f"{k} ({v})" for k, v in (info.get("algorithms") or {}).items()) or "none"
+        cls = "ok" if det == "YES" and fam != "CLASSICAL_ASYMMETRIC" else ("err" if det == "YES" and fam == "CLASSICAL_ASYMMETRIC" else "muted")
+        fam_rows.append(f"<tr><td><code>{e(fam)}</code></td><td><span class='pill {cls}'>{e(det)}</span></td><td>{e(algos)}</td></tr>")
+
+    inf_rows = []
+    for inf in (infra.get("findings") or [])[:60]:
+        sev = str(inf.get("severity") or "warning")
+        cls = "err" if sev == "error" else ("warn" if sev == "warning" else "ok")
+        inf_rows.append(
+            f"<tr><td><span class='pill {cls}'>{e(sev.upper())}</span></td>"
+            f"<td><code>{e(str(inf.get('rule_id') or ''))}</code></td>"
+            f"<td><code>{e(str(inf.get('file') or ''))}:{e(str(inf.get('line', 1)))}</code></td>"
+            f"<td>{e(str(inf.get('detail') or ''))}</td>"
+            f"<td>{e(str(inf.get('message') or ''))}</td></tr>"
+        )
+    infra_section = (
+        "<section class='card'><h2>Infrastructure Perimeter Findings</h2>"
+        "<table><thead><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Detail</th><th>Finding</th></tr></thead>"
+        f"<tbody>{''.join(inf_rows)}</tbody></table></section>"
+        if inf_rows else ""
+    )
+
+    ratchet_html = ""
+    if isinstance(ratchet, dict):
+        r_ok = bool(ratchet.get("ratchet_passed", True))
+        ratchet_html = (
+            f"<section class='card'><h2>Progressive Ratchet Diff</h2>"
+            f"<p><span class='pill {'ok' if r_ok else 'err'}'>{'RATCHET PASSED' if r_ok else 'REGRESSION BLOCKED'}</span> "
+            f"&nbsp; New: <b>{int(ratchet.get('new_findings_count', 0))}</b> &bull; "
+            f"Resolved: <b>{int(ratchet.get('resolved_count', 0))}</b> &bull; "
+            f"Unchanged: <b>{int(ratchet.get('unchanged_count', 0))}</b> &bull; "
+            f"Score Delta: <b>{float(ratchet.get('score_delta', 0.0)):+}</b></p></section>"
+        )
+
+    steps_li = "".join(f"<li>{e(str(s))}</li>" for s in (mig.get("recommended_steps") or ["Keep multi-basis PQC checks enabled in CI."]))
+    hyg_val = "CLEAN" if hygiene.get("clean", True) else f"{int(hygiene.get('error_count', 0))} err / {int(hygiene.get('warning_count', 0))} warn"
+    mig_mode_txt = f"{str(mig.get('policy_mode', 'observe')).upper()} ({'PASS' if mig.get('policy_passed', True) else 'BLOCKED'})"
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KPF-432 PQC & Perimeter Audit Report — {e(target)}</title>
+<style>
+  :root{{--bg:#f8f6f0;--ink:#111214;--card:#ffffff;--border:#e2ded3;--gold:#b8912e;--ok:#1f7a3a;--warn:#9a6700;--err:#b42318;--muted:#5c6066}}
+  *{{box-sizing:border-box}}
+  body{{margin:0;padding:32px 24px;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}}
+  .wrap{{max-width:1080px;margin:0 auto}}
+  .hero{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px;background:#111214;color:#f8f6f0;border-radius:14px;padding:24px 28px;border:1px solid #2b2d32}}
+  .hero h1{{margin:4px 0 6px;font-size:24px;letter-spacing:-.02em}}
+  .eyebrow{{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#d4af37;font-weight:700}}
+  .meta{{font-size:13px;color:#b8bcc4}}
+  .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}}
+  .kpi{{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}}
+  .kpi .lbl{{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}}
+  .kpi .val{{font-size:16px;font-weight:700;margin-top:4px;word-break:break-word}}
+  .card{{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:16px}}
+  h2{{margin:0 0 12px;font-size:16px;border-bottom:1px solid var(--border);padding-bottom:8px}}
+  table{{width:100%;border-collapse:collapse;font-size:13px}}
+  th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}}
+  th{{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}}
+  code{{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#f2efe6;padding:1px 5px;border-radius:4px}}
+  .pill{{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}}
+  .pill.ok{{background:#e6f4ea;color:var(--ok)}} .pill.warn{{background:#fff4db;color:var(--warn)}}
+  .pill.err{{background:#fdecec;color:var(--err)}} .pill.muted{{background:#eceae2;color:var(--muted)}}
+  .footer{{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}}
+  @media print{{body{{background:#fff;padding:0}} .hero{{-webkit-print-color-adjust:exact;print-color-adjust:exact}} .card,.kpi{{break-inside:avoid}}}}
+</style>
+</head>
+<body><div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">KPF-432 v{e(VERSION)} &bull; PQC, Perimeter &amp; NIS2 Audit Report</div>
+      <h1>Target: {e(target)}</h1>
+      <div class="meta">Posture: <b>{e(posture)}</b> &bull; Tier: <b>{e(str(mig.get('current_tier') or 'N/A'))}</b> &bull; SHAKE256 Seal: <code style="background:#23252a;color:#d4af37">{e(canonical_digest[:24])}...</code></div>
+    </div>
+    <svg width="108" height="108" viewBox="0 0 108 108" aria-label="Diversity Score">
+      <circle cx="54" cy="54" r="42" fill="none" stroke="#2c2f36" stroke-width="10"/>
+      <circle cx="54" cy="54" r="42" fill="none" stroke="{accent}" stroke-width="10" stroke-dasharray="{circ}" stroke-dashoffset="{dash:.2f}" stroke-linecap="round" transform="rotate(-90 54 54)"/>
+      <text x="54" y="54" text-anchor="middle" dominant-baseline="central" fill="#f8f6f0" font-size="22" font-weight="700">{score_int}</text>
+      <text x="54" y="74" text-anchor="middle" fill="#a0a4ad" font-size="9">/ 100</text>
+    </svg>
+  </header>
+  <section class="grid">
+    <div class="kpi"><div class="lbl">Migration Mode</div><div class="val">{e(mig_mode_txt)}</div></div>
+    <div class="kpi"><div class="lbl">Infra Perimeter</div><div class="val">{int(infra.get('critical_count', 0))} Critical / {int(infra.get('warning_count', 0))} Warn</div></div>
+    <div class="kpi"><div class="lbl">Unicode Hygiene</div><div class="val">{e(hyg_val)}</div></div>
+    <div class="kpi"><div class="lbl">License Tier</div><div class="val">{e(str(lic.get('tier') or 'OPEN_SOURCE_CORE'))}</div></div>
+  </section>
+  {probe_rows}
+  <section class='card'><h2>Detected Cryptographic Families</h2><table><thead><tr><th>Family</th><th>Detected</th><th>Algorithms</th></tr></thead><tbody>{''.join(fam_rows)}</tbody></table></section>
+  {infra_section}
+  {ratchet_html}
+  <section class='card'><h2>Prioritized Migration Roadmap</h2><ul>{steps_li}</ul></section>
+  <footer class='footer'>Generated 100% offline with zero external dependencies by KPF-432 v{e(VERSION)} &bull; Full Report Seal (SHAKE256): <code>{e(canonical_digest)}</code></footer>
+</div></body></html>
+"""
+
+
+# =============================================================================
+# BUILT-IN STDLIB MCP SERVER (JSON-RPC 2.0 OVER STDIO FOR ANY AI AGENT)
+# =============================================================================
+
+_MCP_TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "kpf432_audit_repo",
+        "description": "Audit a local repository for post-quantum diversity, X.509/TLS/SSH/WireGuard/Docker perimeter risks, Unicode BiDi hygiene (CVE-2021-42574), CycloneDX 1.6 CBOM, and SARIF 2.1.0.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Directory path to audit"},
+                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce"], "default": "observe"},
+                "allow_cjk": {"type": "boolean", "default": False},
+                "include_cbom": {"type": "boolean", "default": False},
+                "include_sarif": {"type": "boolean", "default": False},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "kpf432_probe_tls",
+        "description": "Probe a live TLS endpoint (host[:port]) and return TLS version, cipher, pure-Python ASN.1 DER X.509 RSA/ECC/PQC bit-length details, certificate expiry, and CDN vs self-hosted attribution.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "description": "Hostname or host:port (e.g. github.com or example.com:443)"},
+                "timeout": {"type": "number", "default": 8.0},
+            },
+            "required": ["target"],
+        },
+    },
+    {
+        "name": "kpf432_check_hygiene",
+        "description": "Inspect code or patch text for CVE-2021-42574 BiDi override controls, invisible zero-width characters, and unexpected CJK UI tokens.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Source code or patch text to inspect"},
+                "filename": {"type": "string", "default": "snippet.py"},
+                "allow_cjk": {"type": "boolean", "default": False},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "kpf432_check_ratchet",
+        "description": "Evaluate repository changes against a saved KPF-432 baseline snapshot JSON and detect any new cryptographic or perimeter regressions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Directory path to audit"},
+                "baseline_path": {"type": "string", "description": "Path to saved baseline JSON snapshot"},
+                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce"], "default": "hybrid"},
+            },
+            "required": ["path", "baseline_path"],
+        },
+    },
+]
+
+
+def _mcp_dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    if name == "kpf432_audit_repo":
+        target = str(arguments.get("path") or "").strip()
+        if not target:
+            raise ValueError("Missing required 'path'")
+        rep = audit_directory_diversity(target, allow_cjk=bool(arguments.get("allow_cjk", False)))
+        rep["migration"] = evaluate_migration_policy(rep, mode=str(arguments.get("mode") or "observe"))
+        if arguments.get("include_cbom"):
+            rep["cbom"] = format_cyclonedx_cbom(rep)
+        if arguments.get("include_sarif"):
+            rep["sarif"] = format_sarif_report(rep)
+        return rep
+    if name == "kpf432_probe_tls":
+        target = str(arguments.get("target") or "").strip()
+        if not target:
+            raise ValueError("Missing required 'target'")
+        return probe_tls_endpoint(target, timeout=float(arguments.get("timeout", 8.0)))
+    if name == "kpf432_check_hygiene":
+        txt = str(arguments.get("text") or "")
+        fname = str(arguments.get("filename") or "snippet.py")
+        findings = scan_text_unicode_hygiene(txt, fname, "code", allow_cjk=bool(arguments.get("allow_cjk", False)))
+        return {"clean": len(findings) == 0, "findings_count": len(findings), "findings": findings}
+    if name == "kpf432_check_ratchet":
+        target = str(arguments.get("path") or "").strip()
+        b_path = str(arguments.get("baseline_path") or "").strip()
+        if not target or not b_path:
+            raise ValueError("Missing required 'path' or 'baseline_path'")
+        rep = audit_directory_diversity(target)
+        base_doc = json.loads(Path(b_path).read_text(encoding="utf-8"))
+        ratchet_res = evaluate_ratchet_baseline(rep, base_doc)
+        rep["ratchet"] = ratchet_res
+        rep["migration"] = evaluate_migration_policy(rep, mode=str(arguments.get("mode") or "hybrid"), ratchet=ratchet_res)
+        return rep
+    raise KeyError(f"Unknown MCP tool: {name}")
+
+
+def handle_mcp_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Process one MCP JSON-RPC 2.0 request/notification and return response dict (or None)."""
+    if not isinstance(msg, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
+    method = str(msg.get("method") or "")
+    msg_id = msg.get("id")
+    is_notif = ("id" not in msg) or (msg_id is None and method.startswith("notifications/"))
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+
+    if method == "initialize":
+        req_proto = str(params.get("protocolVersion") or "2024-11-05")
+        proto = req_proto if req_proto.startswith("202") else "2024-11-05"
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "protocolVersion": proto,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "kpf432-shield", "version": VERSION},
+            },
+        }
+    if method == "notifications/initialized" or is_notif:
+        return None
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": _MCP_TOOLS}}
+    if method == "tools/call":
+        t_name = str(params.get("name") or "")
+        t_args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        if not t_name:
+            return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32602, "message": "Missing tool name"}}
+        try:
+            res = _mcp_dispatch_tool(t_name, t_args)
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False, indent=2)}],
+                    "structuredContent": res,
+                    "isError": False,
+                },
+            }
+        except KeyError as exc:
+            return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": str(exc)}}
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "content": [{"type": "text", "text": f"Error: {exc}"}],
+                    "isError": True,
+                },
+            }
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+
+def run_mcp_stdio_server() -> int:
+    """Run stdlib JSON-RPC 2.0 MCP server over stdin/stdout (supports ndjson and Content-Length framing)."""
+    inp = sys.stdin.buffer
+    out = sys.stdout.buffer
+    while True:
+        line = inp.readline()
+        if not line:
+            break
+        stripped = line.strip()
+        if not stripped:
+            continue
+        framed = False
+        payload_bytes: bytes
+        if stripped.lower().startswith(b"content-length:"):
+            framed = True
+            length = int(stripped.split(b":", 1)[1].strip())
+            while True:
+                hdr_line = inp.readline()
+                if not hdr_line or hdr_line in (b"\r\n", b"\n"):
+                    break
+            payload_bytes = inp.read(length)
+        else:
+            payload_bytes = stripped
+
+        try:
+            msg = json.loads(payload_bytes.decode("utf-8"))
+        except Exception as exc:
+            resp: Optional[Dict[str, Any]] = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+        else:
+            resp = handle_mcp_jsonrpc_message(msg)
+
+        if resp is not None:
+            raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+            if framed:
+                out.write(f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii") + raw)
+            else:
+                out.write(raw + b"\n")
+            out.flush()
+    return 0
 
 
 def _der_tlv(tag: int, val: bytes) -> bytes:
@@ -2141,21 +2907,42 @@ def run_self_test() -> Dict[str, Any]:
         (tp / "authorized_keys").write_text(f"ssh-rsa {base64.b64encode(ssh_wire).decode('ascii')} ops@box\n", encoding="utf-8")
         (tp / "nginx.conf").write_text("ssl_protocols TLSv1.1 TLSv1.2;\nssl_ecdh_curve X25519;\n", encoding="utf-8")
         (tp / "sshd_config").write_text("KexAlgorithms mlkem768x25519-sha256\n", encoding="utf-8")
+        (tp / "wg0.conf").write_text("[Interface]\nPrivateKey = AAAA\n[Peer]\nPublicKey = BBBB\n", encoding="utf-8")
 
         rep = audit_directory_diversity(tp)
         baseline = build_baseline_snapshot(rep)
         rat_unchanged = evaluate_ratchet_baseline(rep, baseline)
 
         # Simulate regression: new Dockerfile keygen line
-        (tp / "Dockerfile").write_text("RUN openssl genrsa -out /tmp/k.pem 2048\n", encoding="utf-8")
+        (tp / "Dockerfile").write_text("FROM alpine\nRUN apk add openssl=3.0.12\nRUN openssl genrsa -out /tmp/k.pem 2048\n", encoding="utf-8")
         rep2 = audit_directory_diversity(tp)
         rat_regressed = evaluate_ratchet_baseline(rep2, baseline)
         rep2["ratchet"] = rat_regressed
         mig_hybrid = evaluate_migration_policy(rep, mode="hybrid", ratchet=rat_unchanged)
         mig_enforce = evaluate_migration_policy(rep2, mode="enforce", ratchet=rat_regressed)
 
+        # Offline TLS probe analyzer + Executive HTML/PDF + MCP JSON-RPC 2.0 self-checks
+        probe_sim = _analyze_tls_probe_result(
+            "api.example.com", 443,
+            tls_version="TLSv1.3",
+            cipher_tuple=("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256),
+            der_cert=base64.b64decode(_build_selftest_pem_cert("1.2.840.113549.1.1.11", "1.2.840.113549.1.1.1", rsa_bits=2048).split("\n", 1)[1].rsplit("\n-----END", 1)[0]),
+            peer_cert_dict={"notAfter": "Dec 31 23:59:59 2030 GMT", "issuer": ((("organizationName", "Let's Encrypt"),),)},
+            headers_map={"server": "nginx"},
+            cert_verified=True,
+        )
+        rep2["tls_probes"] = [probe_sim]
         sarif = format_sarif_report(rep2)
         cbom = format_cyclonedx_cbom(rep2)
+        exec_html = render_executive_html_report(rep2, validate_license_key("KPF432-TEAM-VERIFIED0001"))
+
+        mcp_init = handle_mcp_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+        mcp_tools = handle_mcp_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        mcp_hyg = handle_mcp_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "kpf432_check_hygiene", "arguments": {"text": "ok \u202eBiDi", "filename": "x.py"}},
+        })
+
         hyg_cats = {f["category"] for f in rep["hygiene"]["findings"]}
         hygiene_ok = (
             not rep["hygiene"]["clean"]
@@ -2164,6 +2951,7 @@ def run_self_test() -> Dict[str, Any]:
             and "STRAY_CJK_UI_TOKEN" in hyg_cats
         )
         infra_rules = {f["rule_id"] for f in rep["infrastructure"]["findings"]}
+        infra2_rules = {f["rule_id"] for f in rep2["infrastructure"]["findings"]}
         infra_details = {f.get("detail") for f in rep["infrastructure"]["findings"]}
         infra_perimeter_ok = (
             "KPF-INFRA-X509-RSA" in infra_rules
@@ -2173,8 +2961,27 @@ def run_self_test() -> Dict[str, Any]:
             and "ssh-rsa-2048" in infra_details
             and "KPF-INFRA-TLS-LEGACY-PROTOCOL" in infra_rules
             and "KPF-INFRA-SSH-HYBRID-KEX" in infra_rules
+            and "KPF-INFRA-WIREGUARD-NO-PSK" in infra_rules
+            and "KPF-INFRA-OPENSSL-PRE-35" in infra2_rules
             and rep["infrastructure"]["hybrid_pqc_kex_detected"] is True
             and rep["infrastructure"]["pqc_certificates_detected"] is True
+        )
+        tls_probe_analyzer_ok = (
+            probe_sim["connected"] is True
+            and probe_sim["cert_detail"] == "RSA-2048"
+            and probe_sim["is_managed_cdn"] is False
+            and probe_sim["risk_level"] == "MODERATE"
+        )
+        html_report_ok = (
+            exec_html.startswith("<!DOCTYPE html>")
+            and "@media print" in exec_html
+            and "api.example.com:443" in exec_html
+            and "SHAKE256" in exec_html
+        )
+        mcp_server_ok = (
+            isinstance(mcp_init, dict) and mcp_init["result"]["serverInfo"]["version"] == VERSION
+            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 4
+            and isinstance(mcp_hyg, dict) and not mcp_hyg["result"]["structuredContent"]["clean"]
         )
         ratchet_baseline_ok = (
             rat_unchanged["ratchet_passed"] is True
@@ -2193,6 +3000,7 @@ def run_self_test() -> Dict[str, Any]:
             cbom.get("bomFormat") == "CycloneDX"
             and cbom.get("specVersion") == "1.6"
             and any((c.get("cryptoProperties") or {}).get("assetType") == "certificate" for c in cbom["components"])
+            and any((c.get("bom-ref") or "").startswith("tls-probe:") for c in cbom["components"])
         )
 
     lic_free = validate_license_key("")
@@ -2225,6 +3033,9 @@ def run_self_test() -> Dict[str, Any]:
         and ver_bad_wots["mlwe_valid"] is True
         and hygiene_ok
         and infra_perimeter_ok
+        and tls_probe_analyzer_ok
+        and html_report_ok
+        and mcp_server_ok
         and ratchet_baseline_ok
         and tiered_policy_ok
         and sarif_ok
@@ -2249,6 +3060,9 @@ def run_self_test() -> Dict[str, Any]:
         "tamper_wots_rejected": not ver_bad_wots["valid"],
         "hygiene_detector_ok": hygiene_ok,
         "infra_perimeter_ok": infra_perimeter_ok,
+        "tls_probe_analyzer_ok": tls_probe_analyzer_ok,
+        "html_report_ok": html_report_ok,
+        "mcp_server_ok": mcp_server_ok,
         "ratchet_baseline_ok": ratchet_baseline_ok,
         "tiered_policy_ok": tiered_policy_ok,
         "sarif_v21_ok": sarif_ok,
@@ -2286,7 +3100,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--mode", choices=("observe", "hybrid", "enforce"), default="observe", help="Crypto-agility migration gate mode (observe|hybrid|enforce)")
     parser.add_argument("--write-baseline", default="", help="Optional output JSON path for a progressive ratchet baseline snapshot")
     parser.add_argument("--baseline", default="", help="Optional baseline JSON path to block new crypto/infra regressions (exit code 5)")
+    parser.add_argument("--probe", action="append", default=[], help="Live TLS endpoint host[:port] to inspect (repeatable)")
+    parser.add_argument("--probe-file", default="", help="Text file of live TLS endpoints (one host[:port] per line)")
+    parser.add_argument("--probe-timeout", type=float, default=8.0, help="TLS probe timeout in seconds")
+    parser.add_argument("--report-html", default="", help="Optional self-contained Executive HTML/PDF audit report output path")
+    parser.add_argument("--mcp", action="store_true", help="Run built-in stdlib MCP JSON-RPC 2.0 server over stdio")
     args = parser.parse_args(argv)
+
+    if args.mcp:
+        return run_mcp_stdio_server()
 
     if args.self_test:
         res = run_self_test()
@@ -2333,25 +3155,51 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(ver, ensure_ascii=False, indent=2))
         return 0 if ver.get("valid") else 2
 
-    if args.audit:
-        report = audit_directory_diversity(args.audit, allow_cjk=bool(args.allow_cjk))
+    if args.audit or args.probe or args.probe_file:
         lic_val = str(args.license_key or os.environ.get("KPF432_LICENSE_KEY", "")).strip()
         lic_info = validate_license_key(lic_val)
-        report["license"] = lic_info
+        probe_results = _probe_targets_from_args(args.probe, args.probe_file, float(args.probe_timeout))
 
-        ratchet_res: Optional[Dict[str, Any]] = None
-        if args.baseline:
-            base_doc = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
-            ratchet_res = evaluate_ratchet_baseline(report, base_doc)
-            report["ratchet"] = ratchet_res
+        if args.audit:
+            report = audit_directory_diversity(args.audit, allow_cjk=bool(args.allow_cjk))
+            report["license"] = lic_info
+            if probe_results:
+                report["tls_probes"] = probe_results
 
-        report["migration"] = evaluate_migration_policy(report, mode=args.mode, ratchet=ratchet_res)
+            ratchet_res: Optional[Dict[str, Any]] = None
+            if args.baseline:
+                base_doc = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+                ratchet_res = evaluate_ratchet_baseline(report, base_doc)
+                report["ratchet"] = ratchet_res
 
-        if args.write_baseline:
-            _atomic_write_text(
-                Path(args.write_baseline),
-                json.dumps(build_baseline_snapshot(report), ensure_ascii=False, indent=2),
-            )
+            report["migration"] = evaluate_migration_policy(report, mode=args.mode, ratchet=ratchet_res)
+
+            if args.write_baseline:
+                _atomic_write_text(
+                    Path(args.write_baseline),
+                    json.dumps(build_baseline_snapshot(report), ensure_ascii=False, indent=2),
+                )
+        else:
+            report = {
+                "auditor": f"KPF-432 Live TLS Perimeter Probe (v{VERSION})",
+                "target": ", ".join(f"{p['host']}:{p['port']}" for p in probe_results) or "tls-probe",
+                "scoring_basis": "live_tls_probes",
+                "diversity_score": 100.0 if all(p.get("risk_level") == "LOW" for p in probe_results) else 50.0,
+                "posture": "LIVE_TLS_PROBE",
+                "families": {},
+                "infrastructure": {
+                    "infra_files_scanned": 0,
+                    "findings_count": sum(len(p.get("findings") or []) for p in probe_results),
+                    "critical_count": sum(1 for p in probe_results for f in (p.get("findings") or []) if f.get("severity") == "error"),
+                    "warning_count": sum(1 for p in probe_results for f in (p.get("findings") or []) if f.get("severity") == "warning"),
+                    "findings": [],
+                },
+                "hygiene": {"clean": True, "error_count": 0, "warning_count": 0, "findings": []},
+                "migration": {"policy_mode": args.mode, "current_tier": "LIVE_TLS_PROBE", "policy_passed": True, "recommended_steps": []},
+                "license": lic_info,
+                "tls_probes": probe_results,
+            }
+            ratchet_res = None
 
         raw = json.dumps(report, ensure_ascii=False, indent=2)
         if args.out:
@@ -2362,17 +3210,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             _atomic_write_text(Path(args.sarif), json.dumps(format_sarif_report(report), ensure_ascii=False, indent=2))
         if args.cbom:
             _atomic_write_text(Path(args.cbom), json.dumps(format_cyclonedx_cbom(report), ensure_ascii=False, indent=2))
-        if args.badge:
+        if args.badge and args.audit:
             _atomic_write_text(Path(args.badge), render_cirg_badge_svg(report["diversity_score"], report["posture"]))
         if args.cert_md:
             _atomic_write_text(Path(args.cert_md), format_compliance_certificate_md(report, lic_info))
+        if args.report_html:
+            _atomic_write_text(Path(args.report_html), render_executive_html_report(report, lic_info))
+
         if args.fail_on_hygiene and not report["hygiene"]["clean"]:
             return 3
         if ratchet_res is not None and not ratchet_res["ratchet_passed"]:
             return 5
         if not report["migration"]["policy_passed"]:
             return 4
-        if float(report["diversity_score"]) < float(args.min_score):
+        if args.audit and float(report["diversity_score"]) < float(args.min_score):
             return 2
         return 0
 
