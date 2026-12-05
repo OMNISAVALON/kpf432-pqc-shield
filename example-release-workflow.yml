@@ -23,6 +23,7 @@ jobs:
         uses: OMNISAVALON/kpf432-pqc-shield@v1
         with:
           audit_path: "."
+          mode: "observe" # progressively tighten to "hybrid" (with baseline_path) -> "enforce"
           min_score: "70"
           fail_on_hygiene: "true"
           license_key: ${{ secrets.KPF432_LICENSE_KEY }}
