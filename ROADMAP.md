@@ -1,0 +1,19 @@
+# KPF-432 Roadmap: Progressive Cryptographic Integrity
+
+**Part of the OMNISAVALON engineering ecosystem.**
+
+`KPF-432` evolves along one cohesive engineering direction: helping teams move safely from fragmented classical cryptography toward verifiable, end-to-end post-quantum integrity without breaking existing production systems.
+
+## SemVer Evolution
+
+| Version | Focus | Status |
+| :--- | :--- | :---: |
+| **`v1.1.0`** | Dual-orthogonal signer (`Module-LWE AND Stateful WOTS+/Merkle` over FIPS 202 `SHAKE256`), `14,467 B` `#![no_std]` Rust `WASM32` verifier, repository CIRG diversity scanner, CycloneDX 1.6 CBOM, SARIF 2.1.0, CVE-2021-42574 BiDi hygiene gate. | Released (`v1.1.0` tag) |
+| **`v1.2.0`** | Infrastructure perimeter scanner (pure-Python ASN.1 DER X.509 parser with exact RSA bit-length & NIST `ML-DSA`/`SLH-DSA` OIDs, OpenSSH wire parser, TLS/Nginx/HAProxy/SSH/Kubernetes `cert-manager`/Dockerfile checks), tiered policy gates (`observe -> hybrid -> enforce`), progressive `--baseline` ratchet with SARIF `baselineState`, and `pyproject.toml` packaging. | Released (`v1.2.0` / `@v1`) |
+| **`v1.3.0`** | Live TLS endpoint probe (`--probe host:443`) using stdlib `ssl` + our DER X.509 engine, plus a self-contained executive HTML/Markdown audit report (`--report-html`) for NIS2 & PQC migration planning. | Next Milestone |
+| **`v2.0.0`** | End-to-end signed build & policy attestations (SLSA-compatible provenance bundles binding source hygiene, CBOM, and perimeter state across CI/CD). | Planned |
+
+## Backward Compatibility Promise
+
+- All historical release tags (`v1.0.0`, `v1.1.0`, `v1.2.0`, ...) remain immutable on GitHub.
+- The rolling `@v1` GitHub Action tag only receives backward-compatible `v1.x` upgrades where existing CLI flags and Action outputs continue working without breaking changes.
