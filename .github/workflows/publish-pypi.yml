@@ -1,0 +1,54 @@
+name: Publish KPF-432 Shield to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist and wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run standalone self-test before packaging
+        run: python3 -B kpf432_shield.py --self-test
+
+      - name: Install build frontend
+        run: python3 -m pip install --upgrade build
+
+      - name: Build distribution archives
+        run: python3 -m build
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kpf432-shield-dist
+          path: dist/
+
+  pypi-publish:
+    name: Publish package to PyPI via Trusted Publishing
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/kpf432-shield
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kpf432-shield-dist
+          path: dist/
+
+      - name: Publish via OIDC Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@release/v1
