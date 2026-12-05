@@ -1,12 +1,13 @@
-# KPF-432 Multi-Basis PQC Shield, Perimeter Auditor & Crypto-Agility (`v1.2.0`)
+# KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, TLS Probe & MCP (`v1.3.0`)
 
-- **Runtime:** Pure Python 3.12 stdlib CLI (`0` `pip` dependencies, `0` network calls, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
+- **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
+- **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
 - **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON engineering ecosystem.* ([ROADMAP](ROADMAP.md))
 
 ---
 
-## What KPF-432 Does (`v1.2.0`)
+## What KPF-432 Does (`v1.3.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -15,12 +16,17 @@
 2. **Infrastructure Perimeter Scanner (0 External ASN.1/OpenSSL Packages):**
    - **Pure-Python ASN.1 DER X.509 PEM Parser:** Decodes certificate OIDs (`RSA` with exact modulus bit length e.g. `RSA-1024`/`RSA-2048`, `sha1WithRSAEncryption`, `ECDSA`, `Ed25519`, plus NIST `ML-DSA` & `SLH-DSA`) directly from DER bytes.
    - **OpenSSH Wire Key Parser:** Extracts exact RSA bit lengths from `ssh-rsa`, `ssh-dss`, `ecdsa-*`, and `ssh-ed25519` public keys in `authorized_keys`, `known_hosts`, and `.pub` files.
-   - **TLS / SSH / Container / Kubernetes Hardening:** Flags `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), `cert-manager` classical keys, `openssl genrsa` in `Dockerfiles`, and committed PEM private-key blocks.
-3. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline:**
+   - **TLS / SSH / WireGuard / OpenSSL / K8s Hardening:** Flags `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5` version pinning, WireGuard peers missing `PresharedKey`, `cert-manager` classical keys, `openssl genrsa` in `Dockerfiles`, and committed PEM private-key blocks.
+3. **Live TLS Endpoint Probe (`--probe host:443` & `--probe-file`):**
+   - Inspects live TLS handshakes over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: reports TLS protocol, negotiated cipher, exact leaf cert RSA/ECC/PQC details, expiry, and distinguishes managed CDN edges (Cloudflare/Fastly/Akamai) from self-hosted origin TLS.
+4. **Executive HTML/PDF Audit Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
+   - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) sealed with `SHAKE256`.
+   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, and `kpf432_check_ratchet` natively.
+5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline:**
    - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, and lock in full multi-basis readiness with `--mode enforce`.
-4. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`):**
+6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`):**
    - Catches **CVE-2021-42574 BiDi override/isolate controls** (`U+202A..U+202E`, `U+2066..U+2069`), **zero-width invisible characters** (`U+200B..U+200D`, `U+2060`), and unexpected **stray CJK UI tokens** (such as `U+6536 U+8D77` collapse-button glyphs) across code, configs, and manifests with line/column/codepoint reporting in SARIF 2.1.0. Pass `--allow-cjk` for CJK-localized repositories.
-5. **Reference Dual-Orthogonal Hybrid Signer (`Module-LWE AND Stateful WOTS+/Merkle`):**
+7. **Reference Dual-Orthogonal Hybrid Signer (`Module-LWE AND Stateful WOTS+/Merkle`):**
    - **Root 1 (Algebraic Lattice):** `Module-LWE / Module-SIS` over `Z_8380417[X]/(X^256 + 1)` with `k=4, l=4, eta=2, tau=39, gamma1=131072`, unbiased rejection sampling, and negacyclic NTT.
    - **Root 2 (Stateful Hash Tree):** Stateful `WOTS+` (`w=16, 67` chains) + `Merkle Tree` (`H=6, 64` one-time leaves in CLI; `H=4` in browser demo) over `SHAKE256`, with strict monotonic `next_leaf_idx` persistence and exhaustion guards (`STATEFUL_WOTS_LEAVES_EXHAUSTED`).
    - Verification uses strict conjunction (`AND`): both roots must validate independently.
@@ -32,30 +38,36 @@
 ## Quick Start (Zero `pip` Runtime Dependencies)
 
 ```bash
-# 0. Optional one-command CLI install directly from GitHub release tag (PyPI package: kpf432-shield)
-pip install git+https://github.com/OMNISAVALON/kpf432-pqc-shield.git@v1.2.0
+# 0. One-command install from PyPI (0 third-party dependencies)
+pip install kpf432-shield
 kpf432-shield --self-test
 
-# 1. Or run the single file directly with zero installation: Verify SHAKE256 KAT, dual-root sign/verify, ASN.1 DER X.509 & ratchet
-python3 kpf432_shield.py --self-test
+# 1. Probe live TLS endpoints + generate an Executive HTML/PDF audit report
+kpf432-shield --audit ./src --probe example.com:443 --report-html kpf432-report.html --cbom cirg-cbom.json --sarif cirg-audit.sarif --fail-on-hygiene
 
-# 2. Audit repository + TLS/SSH/X.509 perimeter in progressive ratchet mode
-python3 kpf432_shield.py --audit ./src --mode observe --write-baseline kpf432-baseline.json
-python3 kpf432_shield.py --audit ./src \
-  --mode hybrid \
-  --baseline kpf432-baseline.json \
-  --out cirg-report.json \
-  --cbom cirg-cbom.json \
-  --sarif cirg-audit.sarif \
-  --badge cirg-badge.svg \
-  --cert-md cirg-certificate.md \
-  --fail-on-hygiene \
-  --min-score 70
+# 2. Or run progressive ratchet mode with --baseline
+kpf432-shield --audit ./src --mode observe --write-baseline kpf432-baseline.json
+kpf432-shield --audit ./src --mode hybrid --baseline kpf432-baseline.json --fail-on-hygiene --min-score 70
 
 # 3. Generate a reference hybrid keypair and sign/verify sequentially (stateful next_leaf_idx persists in key.json)
-python3 kpf432_shield.py --keygen --out kpf432-keys.json
-python3 kpf432_shield.py --sign release.tar.gz --key kpf432-keys.json --out release.kpf432.sig.json
-python3 kpf432_shield.py --verify release.tar.gz --pub kpf432-keys.json --sig release.kpf432.sig.json
+kpf432-shield --keygen --out kpf432-keys.json
+kpf432-shield --sign release.tar.gz --key kpf432-keys.json --out release.kpf432.sig.json
+kpf432-shield --verify release.tar.gz --pub kpf432-keys.json --sig release.kpf432.sig.json
+```
+
+### Use as an MCP Server in Any AI Agent / IDE
+
+Add `kpf432-shield --mcp` to your MCP client config (`mcp_config.json`, Cursor, VS Code, etc.):
+
+```json
+{
+  "mcpServers": {
+    "kpf432-shield": {
+      "command": "kpf432-shield",
+      "args": ["--mcp"]
+    }
+  }
+}
 ```
 
 ---
