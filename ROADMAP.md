@@ -11,6 +11,7 @@
 | **`v1.1.0`** | Dual-orthogonal signer (`Module-LWE AND Stateful WOTS+/Merkle` over FIPS 202 `SHAKE256`), `14,467 B` `#![no_std]` Rust `WASM32` verifier, repository CIRG diversity scanner, CycloneDX 1.6 CBOM, SARIF 2.1.0, CVE-2021-42574 BiDi hygiene gate. | Released (`v1.1.0` tag) |
 | **`v1.2.0`** | Infrastructure perimeter scanner (pure-Python ASN.1 DER X.509 parser with exact RSA bit-length & NIST `ML-DSA`/`SLH-DSA` OIDs, OpenSSH wire parser, TLS/Nginx/HAProxy/SSH/Kubernetes `cert-manager`/Dockerfile checks), tiered policy gates (`observe -> hybrid -> enforce`), progressive `--baseline` ratchet with SARIF `baselineState`, and `pyproject.toml` packaging. | Released (`v1.2.0` / `@v1`) |
 | **`v1.3.0`** | Live TLS endpoint probe (`--probe host:443` with CDN-vs-origin attribution & DER cert inspection), WireGuard PSK & OpenSSL `< 3.5` perimeter rules, self-contained Executive HTML/PDF audit report (`--report-html`), and built-in stdlib MCP server (`--mcp`) for AI coding agents. | Released (`v1.3.0` / `@v1`) |
+| **`v1.4.0`** | 6-Axis Holistic Resilience Radar (`harmonic_resilience_index` + anti-skew `rebalance_directives`), accelerated `--policy ai-accelerated-2027` (H1 2027 transition window), embedded 6-axis Kintsugi SVG radar in `--report-html`, and 5th built-in MCP tool (`kpf432_rebalance_plan`). | Released (`v1.4.0` / `@v1`) |
 | **`v2.0.0`** | End-to-end signed build & policy attestations (SLSA-compatible provenance bundles binding source hygiene, CBOM, and perimeter state across CI/CD). | Planned |
 
 ## Backward Compatibility Promise
