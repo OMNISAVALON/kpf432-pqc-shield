@@ -13,6 +13,18 @@ inputs:
     description: "Minimum CIRG diversity score required (0-100)"
     required: false
     default: "0"
+  mode:
+    description: "Crypto-agility migration gate mode (observe | hybrid | enforce)"
+    required: false
+    default: "observe"
+  baseline_path:
+    description: "Optional ratchet baseline JSON path to block new crypto/infra regressions"
+    required: false
+    default: ""
+  write_baseline_path:
+    description: "Optional path to write an updated ratchet baseline JSON snapshot"
+    required: false
+    default: ""
   fail_on_hygiene:
     description: "Fail the workflow if CVE-2021-42574 BiDi overrides, zero-width, or stray CJK tokens are detected (true/false)"
     required: false
@@ -56,6 +68,15 @@ outputs:
   license_tier:
     description: "Active license tier (OPEN_SOURCE_CORE, TEAM_COMMERCIAL, ENTERPRISE_SHIELD, or COMMERCIAL_LICENSE)"
     value: ${{ steps.kpf_run.outputs.license_tier }}
+  migration_tier:
+    description: "Detected crypto-agility maturity tier (TIER_0_CLASSICAL_EXPOSED .. TIER_3_MULTI_BASIS_READY)"
+    value: ${{ steps.kpf_run.outputs.migration_tier }}
+  infra_findings_count:
+    description: "Count of detected TLS/SSH/X.509/Kubernetes infrastructure perimeter findings"
+    value: ${{ steps.kpf_run.outputs.infra_findings_count }}
+  ratchet_passed:
+    description: "Whether the ratchet baseline check passed (true/false)"
+    value: ${{ steps.kpf_run.outputs.ratchet_passed }}
 runs:
   using: "composite"
   steps:
@@ -75,20 +96,34 @@ runs:
         if [ "${{ inputs.fail_on_hygiene }}" = "true" ]; then
           HYGIENE_ARG="--fail-on-hygiene"
         fi
+        BASELINE_ARG=""
+        if [ -n "${{ inputs.baseline_path }}" ]; then
+          BASELINE_ARG="--baseline ${{ inputs.baseline_path }}"
+        fi
+        WRITE_BASELINE_ARG=""
+        if [ -n "${{ inputs.write_baseline_path }}" ]; then
+          WRITE_BASELINE_ARG="--write-baseline ${{ inputs.write_baseline_path }}"
+        fi
         SARIF_FILE="${{ inputs.output_dir }}/cirg-audit.sarif"
         CBOM_FILE="${{ inputs.output_dir }}/cirg-cbom.json"
         REPORT_FILE="${{ inputs.output_dir }}/cirg-diversity-report.json"
-        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --min-score "${{ inputs.min_score }}" --out "$REPORT_FILE" --sarif "$SARIF_FILE" --cbom "$CBOM_FILE" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG $HYGIENE_ARG
+        python3 "${{ github.action_path }}/kpf432_shield.py" --audit "${{ inputs.audit_path }}" --mode "${{ inputs.mode }}" --min-score "${{ inputs.min_score }}" --out "$REPORT_FILE" --sarif "$SARIF_FILE" --cbom "$CBOM_FILE" --cert-md "${{ inputs.output_dir }}/cirg-compliance-certificate.md" $BADGE_ARG $HYGIENE_ARG $BASELINE_ARG $WRITE_BASELINE_ARG
         SCORE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["diversity_score"])' "$REPORT_FILE")
         POSTURE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["posture"])' "$REPORT_FILE")
         HYGIENE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("true" if (d.get("hygiene") or {}).get("clean", True) else "false")' "$REPORT_FILE")
         TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("license") or {}).get("tier","OPEN_SOURCE_CORE"))' "$REPORT_FILE")
+        MIG_TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("migration") or {}).get("current_tier",""))' "$REPORT_FILE")
+        INFRA_CNT=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("infrastructure") or {}).get("findings_count",0))' "$REPORT_FILE")
+        RATCHET_OK=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("ratchet"); print("true" if (r is None or r.get("ratchet_passed",True)) else "false")' "$REPORT_FILE")
         echo "diversity_score=$SCORE" >> "$GITHUB_OUTPUT"
         echo "posture=$POSTURE" >> "$GITHUB_OUTPUT"
         echo "hygiene_clean=$HYGIENE" >> "$GITHUB_OUTPUT"
         echo "sarif_path=$SARIF_FILE" >> "$GITHUB_OUTPUT"
         echo "cbom_path=$CBOM_FILE" >> "$GITHUB_OUTPUT"
         echo "license_tier=$TIER" >> "$GITHUB_OUTPUT"
+        echo "migration_tier=$MIG_TIER" >> "$GITHUB_OUTPUT"
+        echo "infra_findings_count=$INFRA_CNT" >> "$GITHUB_OUTPUT"
+        echo "ratchet_passed=$RATCHET_OK" >> "$GITHUB_OUTPUT"
         if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
           python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
         fi
