@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, TLS Probe, HTML & MCP (v1.3.0)
+KPF-432 Multi-Basis PQC Shield, Holistic Balance Radar, TLS Probe & MCP (v1.4.0)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
 - Root 1: Structured algebraic lattice Module-LWE / Module-SIS (q=8380417, n=256, k=4, l=4, NTT)
 - Root 2: Stateful hash-tree WOTS+ (w=16, L=67) + Merkle tree (H=6, 64 one-time leaves)
 - Strict Dual-Orthogonal Conjunction (requires BOTH independent roots to pass)
+- 6-Axis Holistic Resilience Radar (`evaluate_holistic_resilience_radar`): weak-link harmonic
+  index + anti-skew rebalance directives across mathematics, perimeter, inventory, agility,
+  code hygiene, and defensive sovereignty
 - Infrastructure Perimeter Scanner: pure-Python ASN.1 DER X.509 & OpenSSH wire parsers,
   TLS/Nginx/HAProxy/OpenSSL (<3.5), WireGuard PSK, sshd_config, Kubernetes cert-manager, Dockerfile
 - Live TLS Endpoint Probe (--probe / --probe-file): TLS protocol, cipher, cert DER bits & CDN vs self-hosted
-- Executive HTML/PDF Report (--report-html) + Built-in stdio MCP Server (--mcp) for AI agents
-- Tiered Crypto-Agility Policy Modes (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline
+- Executive HTML/PDF Report (--report-html) with embedded 6-axis Kintsugi SVG Radar + Built-in stdio MCP Server (--mcp)
+- Tiered Crypto-Agility Policy Modes (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline
 - CIRG Algorithm Diversity Auditor + CycloneDX 1.6 CBOM + SARIF 2.1.0 (`baselineState`) export
 - Deterministic Unicode Hygiene Gate (CVE-2021-42574 BiDi overrides, zero-width, stray tokens)
 
 Scope Notice:
   The bundled dual-root signer is a compact, zero-dependency reference/research implementation
   over SHAKE256 (not wire-compatible with NIST FIPS 204/205). Use audited NIST ML-DSA + SLH-DSA
-  libraries for regulated production signing.
+  libraries for regulated production signing. Strictly defensive hardening only.
 
 Author: Ihor Dietochevskyi (OMNISAVALON)
 """
@@ -32,6 +35,7 @@ import datetime
 import hashlib
 import html
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -42,7 +46,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -1705,9 +1709,9 @@ def evaluate_migration_policy(
     mode: str = "observe",
     ratchet: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Evaluate Crypto-Agility maturity tier and enforce observe | hybrid | enforce policy."""
-    norm_mode = str(mode or "observe").strip().lower()
-    if norm_mode not in {"observe", "hybrid", "enforce"}:
+    """Evaluate Crypto-Agility maturity tier and enforce observe | hybrid | enforce | ai-accelerated-2027 policy."""
+    norm_mode = str(mode or "observe").strip().lower().replace("_", "-")
+    if norm_mode not in {"observe", "hybrid", "enforce", "ai-accelerated-2027"}:
         raise ValueError(f"Unsupported policy mode: {mode!r}")
 
     posture = str(report.get("posture") or "")
@@ -1719,6 +1723,8 @@ def evaluate_migration_policy(
     infra_warnings = int(infra.get("warning_count") or 0)
     hygiene_clean = bool((report.get("hygiene") or {}).get("clean", True))
     hybrid_kex = bool(infra.get("hybrid_pqc_kex_detected"))
+    tls_probes = report.get("tls_probes") or []
+    critical_probes = sum(1 for p in tls_probes if str(p.get("risk_level") or "").upper() == "CRITICAL")
 
     if polyphonic and not classical_risk and infra_critical == 0 and hygiene_clean:
         tier = "TIER_3_MULTI_BASIS_READY"
@@ -1741,6 +1747,16 @@ def evaluate_migration_policy(
         if infra_critical > 0:
             blockers.append(f"INFRA_CRITICAL_PERIMETER({infra_critical})")
         policy_passed = (len(blockers) == 0) or ratchet_ok
+    elif norm_mode == "ai-accelerated-2027":
+        if classical_risk:
+            blockers.append("CLASSICAL_EXPOSURE_BEFORE_2027_H1")
+        if infra_critical > 0:
+            blockers.append(f"INFRA_CRITICAL_PERIMETER({infra_critical})")
+        if critical_probes > 0:
+            blockers.append(f"LIVE_TLS_PROBE_CRITICAL({critical_probes})")
+        if not hygiene_clean:
+            blockers.append("UNICODE_HYGIENE_VIOLATION")
+        policy_passed = len(blockers) == 0
     else:  # enforce
         if classical_risk:
             blockers.append("CLASSICAL_EXPOSURE_PRESENT")
@@ -1765,7 +1781,10 @@ def evaluate_migration_policy(
     if rule_ids & {"KPF-INFRA-X509-RSA", "KPF-INFRA-X509-RSA-WEAK", "KPF-INFRA-X509-SHA1", "KPF-INFRA-X509-CLASSICAL-ECC", "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL"}:
         steps.append("Migrate X.509 / cert-manager certificates off SHA-1 / RSA-<2048 and stage PQC/hybrid certificate chains.")
     if lattice_mono:
-        steps.append("Break structured-lattice monoculture by adding an orthogonal hash-based (SLH-DSA/WOTS+) or code-based fallback.")
+        if norm_mode == "ai-accelerated-2027":
+            steps.append("Accelerate orthogonal hash-based (SLH-DSA/XMSS/WOTS+) or code-based fallback to eliminate lattice monoculture alongside H1 2027 classical retirement.")
+        else:
+            steps.append("Break structured-lattice monoculture by adding an orthogonal hash-based (SLH-DSA/WOTS+) or code-based fallback.")
     if classical_risk and not steps:
         steps.append("Inventory classical RSA/ECDSA dependencies with --write-baseline and adopt --mode hybrid transition.")
     if not steps:
@@ -1775,9 +1794,203 @@ def evaluate_migration_policy(
         "policy_mode": norm_mode,
         "current_tier": tier,
         "policy_passed": policy_passed,
+        "deadline_target": "2027-H1" if norm_mode == "ai-accelerated-2027" else None,
         "ratchet_waiver_applied": bool(norm_mode == "hybrid" and blockers and ratchet_ok),
         "blockers": blockers,
         "recommended_steps": steps,
+    }
+
+
+def evaluate_holistic_resilience_radar(
+    report: Dict[str, Any],
+    ratchet: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute 6-axis Holistic Resilience Radar, weak-link Harmonic Index, and rebalance directives."""
+    infra = report.get("infrastructure") or {}
+    hygiene = report.get("hygiene") or {}
+    mig = report.get("migration") or {}
+    probes = report.get("tls_probes") or []
+    infra_findings = infra.get("findings") or []
+    rule_ids = {str(x.get("rule_id") or "") for x in infra_findings}
+    probe_rule_ids = {
+        str(f.get("rule_id") or "")
+        for p in probes
+        for f in (p.get("findings") or [])
+    }
+
+    classical_risk = bool(report.get("classical_exposure_risk"))
+    lattice_mono = bool(report.get("lattice_monoculture_risk"))
+    polyphonic = bool(report.get("polyphonic_hybrid_ready"))
+
+    # 1. Mathematical Foundation
+    math_score = float(report.get("diversity_score") or 0.0)
+    if polyphonic and not classical_risk:
+        math_score = 100.0
+    else:
+        if lattice_mono:
+            math_score = min(math_score, 55.0)
+        if classical_risk:
+            math_score = min(math_score, 30.0)
+    math_score = round(max(0.0, min(100.0, math_score)), 1)
+
+    # 2. Live Perimeter
+    infra_files_scanned = int(infra.get("infra_files_scanned") or 0)
+    infra_crit = int(infra.get("critical_count") or 0)
+    infra_warn = int(infra.get("warning_count") or 0)
+    crit_probes = sum(1 for p in probes if str(p.get("risk_level") or "").upper() == "CRITICAL")
+    mod_probes = sum(1 for p in probes if str(p.get("risk_level") or "").upper() == "MODERATE")
+    perim_score = 75.0 if (infra_files_scanned > 0 or len(probes) > 0) else 60.0
+    if infra.get("hybrid_pqc_kex_detected"):
+        perim_score += 15.0
+    if infra.get("pqc_certificates_detected") or any(p.get("cert_pqc_ready") for p in probes):
+        perim_score += 10.0
+    perim_score -= 25.0 * infra_crit
+    perim_score -= 10.0 * infra_warn
+    perim_score -= 20.0 * crit_probes
+    perim_score -= 8.0 * mod_probes
+    perim_score = round(max(0.0, min(100.0, perim_score)), 1)
+
+    # 3. Inventory Visibility
+    files_scanned = int(report.get("files_scanned") or 0)
+    inv_score = 40.0
+    if files_scanned > 0 or len(probes) > 0:
+        inv_score += 25.0
+    if infra_files_scanned > 0 or len(probes) > 0:
+        inv_score += 20.0
+    if bool(report.get("families")) or bool(report.get("scoring_basis")):
+        inv_score += 10.0
+    if ratchet is not None:
+        inv_score += 5.0
+    inv_score = round(max(0.0, min(100.0, inv_score)), 1)
+
+    # 4. Crypto Agility
+    policy_mode = str(mig.get("policy_mode") or "observe").strip().lower().replace("_", "-")
+    agility_score = 35.0
+    if ratchet is not None:
+        agility_score += 20.0 if ratchet.get("ratchet_passed") else 10.0
+    if policy_mode in {"hybrid", "enforce", "ai-accelerated-2027"}:
+        agility_score += 15.0
+    if not classical_risk:
+        agility_score += 15.0
+    if polyphonic or infra.get("hybrid_pqc_kex_detected"):
+        agility_score += 15.0
+    if lattice_mono:
+        agility_score -= 15.0
+    agility_score = round(max(0.0, min(100.0, agility_score)), 1)
+
+    # 5. Code & Prompt Hygiene
+    hyg_clean = bool(hygiene.get("clean", True))
+    hyg_err = int(hygiene.get("error_count") or 0)
+    hyg_warn = int(hygiene.get("warning_count") or 0)
+    if hyg_clean:
+        hygiene_score = 100.0
+    else:
+        hygiene_score = round(max(0.0, 100.0 - 35.0 * hyg_err - 15.0 * hyg_warn), 1)
+
+    # 6. Defensive Sovereignty
+    sov_score = 100.0
+    if "KPF-INFRA-PRIVATE-KEY-EXPOSED" in rule_ids:
+        sov_score -= 40.0
+    if any(p.get("connected") and p.get("cert_verified") is False for p in probes):
+        sov_score -= 15.0
+    sov_score = round(max(0.0, min(100.0, sov_score)), 1)
+
+    axes: Dict[str, float] = {
+        "mathematical_foundation": math_score,
+        "live_perimeter": perim_score,
+        "inventory_visibility": inv_score,
+        "crypto_agility": agility_score,
+        "code_and_prompt_hygiene": hygiene_score,
+        "defensive_sovereignty": sov_score,
+    }
+    axis_values = list(axes.values())
+    arithmetic_mean = round(sum(axis_values) / 6.0, 2)
+    harmonic_raw = 6.0 / sum(1.0 / max(v, 5.0) for v in axis_values)
+    imbalance_spread = round(max(axis_values) - min(axis_values), 2)
+    skew_penalty = round(max(0.0, (imbalance_spread - 25.0) * 0.25), 2)
+    harmonic_resilience_index = round(max(0.0, min(100.0, harmonic_raw - skew_penalty)), 2)
+
+    sorted_axes = sorted(axes.items(), key=lambda kv: (kv[1], kv[0]))
+    weak_candidates = [{"axis": k, "score": v} for k, v in sorted_axes if v < 75.0]
+    if len(weak_candidates) < 2:
+        weak_candidates = [{"axis": k, "score": v} for k, v in sorted_axes[:2]]
+
+    if min(axis_values) < 35.0 or harmonic_resilience_index < 45.0:
+        balance_verdict = "CRITICAL_FOUNDATION_EXPOSED"
+    elif imbalance_spread >= 30.0 or min(axis_values) < 70.0:
+        balance_verdict = "SKEWED_SPECIALIST_REBALANCE_NEEDED"
+    else:
+        balance_verdict = "HARMONIC_ALL_ROUND_READY"
+
+    tier0: List[str] = []
+    if "KPF-INFRA-PRIVATE-KEY-EXPOSED" in rule_ids:
+        tier0.append("Committed private key PEM detected (KPF-INFRA-PRIVATE-KEY-EXPOSED); remove and rotate immediately.")
+    if rule_ids & {"KPF-INFRA-TLS-LEGACY-PROTOCOL", "KPF-INFRA-X509-RSA-WEAK", "KPF-INFRA-X509-SHA1", "KPF-INFRA-SSH-LEGACY-RSA", "KPF-INFRA-SSH-WEAK-KEY"}:
+        tier0.append("Weak or legacy TLS/SSH/X.509 primitives found in infrastructure configuration.")
+    if not hyg_clean and hyg_err > 0:
+        tier0.append("CVE-2021-42574 BiDi override or critical Unicode hygiene artifact detected.")
+    if crit_probes > 0 or (probe_rule_ids & {"KPF-PROBE-TLS-LEGACY", "KPF-PROBE-CERT-SHA1", "KPF-PROBE-CERT-RSA-WEAK", "KPF-PROBE-CERT-EXPIRED"}):
+        tier0.append("Live TLS probe identified CRITICAL certificate or protocol exposure.")
+
+    tier1: List[str] = []
+    if classical_risk:
+        tier1.append("Retire standalone RSA/ECDSA/Ed25519 exposure before H1 2027 using hybrid PQC primitives.")
+    if rule_ids & {"KPF-INFRA-TLS12-ONLY", "KPF-INFRA-TLS-CLASSICAL-GROUPS", "KPF-INFRA-SSH-CLASSICAL-KEX", "KPF-INFRA-OPENSSL-PRE-35", "KPF-INFRA-WIREGUARD-NO-PSK"}:
+        tier1.append("Upgrade perimeter configs to TLSv1.3 + X25519MLKEM768, OpenSSL >= 3.5, SSH mlkem768x25519-sha256, and WireGuard PSK.")
+    if infra_files_scanned == 0 and len(probes) == 0:
+        tier1.append("No infrastructure configs or live TLS endpoints probed yet; add --probe host:443 for H1 2027 visibility.")
+
+    tier2: List[str] = []
+    if lattice_mono:
+        tier2.append("Add orthogonal non-lattice backup (SLH-DSA / XMSS / WOTS+ or code-based HQC/McEliece) to eliminate lattice monoculture.")
+    if ratchet is None or policy_mode == "observe":
+        tier2.append("Lock in a --write-baseline ratchet and promote CI gate to --policy hybrid or --policy ai-accelerated-2027.")
+
+    action_map = {
+        "mathematical_foundation": "Retire standalone classical public-key usage and pair ML-KEM/ML-DSA with orthogonal hash-based (SLH-DSA/WOTS+) signatures.",
+        "live_perimeter": "Harden TLS/SSH/WireGuard configs (TLSv1.3 + X25519MLKEM768, OpenSSL >= 3.5, WireGuard PSK) and verify with --probe host:443.",
+        "inventory_visibility": "Export full CycloneDX 1.6 CBOM (--cbom) and SARIF 2.1.0 (--sarif) across source, manifests, infra configs, and live endpoints.",
+        "crypto_agility": "Save an immutable snapshot via --write-baseline and enforce --baseline with --policy ai-accelerated-2027 in CI.",
+        "code_and_prompt_hygiene": "Strip CVE-2021-42574 BiDi override controls, zero-width invisibles, and stray script tokens, and enforce --fail-on-hygiene.",
+        "defensive_sovereignty": "Eliminate committed private keys from git history, validate live X.509 chains strictly, and preserve defensive-only controls.",
+    }
+    directives: List[Dict[str, Any]] = []
+    for axis_name, axis_val in sorted_axes:
+        if axis_val < 85.0:
+            prio = "P0" if axis_val < 40.0 else ("P1" if axis_val < 70.0 else "P2")
+            directives.append({
+                "axis": axis_name,
+                "priority": prio,
+                "current_score": axis_val,
+                "target_score": 85.0,
+                "agent_action": action_map[axis_name],
+                "guardrail": "DEFENSIVE_HARDENING_ONLY",
+            })
+    if not directives:
+        directives.append({
+            "axis": sorted_axes[0][0],
+            "priority": "P2",
+            "current_score": sorted_axes[0][1],
+            "target_score": 100.0,
+            "agent_action": "All 6 holistic axes are >= 85; keep --policy ai-accelerated-2027 and --baseline active in CI.",
+            "guardrail": "DEFENSIVE_HARDENING_ONLY",
+        })
+
+    return {
+        "axes": axes,
+        "arithmetic_mean": arithmetic_mean,
+        "harmonic_resilience_index": harmonic_resilience_index,
+        "imbalance_spread": imbalance_spread,
+        "skew_penalty": skew_penalty,
+        "balance_verdict": balance_verdict,
+        "weakest_axes": weak_candidates,
+        "h1_2027_urgency_buckets": {
+            "TIER_0_IMMEDIATE_CRITICAL": tier0,
+            "TIER_1_PRE_2027_H1": tier1,
+            "TIER_2_MULTI_BASIS_ORTHOGONAL": tier2,
+        },
+        "rebalance_directives": directives,
+        "defensive_guardrail": "DEFENSIVE_HARDENING_ONLY",
     }
 
 
@@ -2458,6 +2671,74 @@ def _probe_targets_from_args(probes: Optional[Sequence[str]], probe_file: str, t
 # SELF-CONTAINED EXECUTIVE HTML/PDF AUDIT REPORT (ZERO EXTERNAL ASSETS)
 # =============================================================================
 
+def render_holistic_radar_svg(holistic: Dict[str, Any], size: int = 340) -> str:
+    """Render a zero-dependency W3C SVG 6-axis Holistic Resilience Radar (Avalon.Veritas Kintsugi Canon)."""
+    axes = holistic.get("axes") or {}
+    axis_meta = [
+        ("mathematical_foundation", "Math Basis", 0.0, -18.0),
+        ("live_perimeter", "Perimeter", 24.0, -4.0),
+        ("inventory_visibility", "Inventory", 24.0, 12.0),
+        ("crypto_agility", "Agility", 0.0, 22.0),
+        ("code_and_prompt_hygiene", "Hygiene", -24.0, 12.0),
+        ("defensive_sovereignty", "Sovereignty", -24.0, -4.0),
+    ]
+    cx, cy, max_r = 180.0, 176.0, 102.0
+    rings_svg: List[str] = []
+    for pct in (0.25, 0.5, 0.75, 1.0):
+        r = max_r * pct
+        pts = []
+        for idx in range(6):
+            ang = math.radians(-90.0 + idx * 60.0)
+            pts.append(f"{cx + r * math.cos(ang):.1f},{cy + r * math.sin(ang):.1f}")
+        rings_svg.append(
+            f'<polygon points="{" ".join(pts)}" fill="none" stroke="rgba(212,175,55,0.22)" stroke-width="1"/>'
+        )
+
+    spokes_svg: List[str] = []
+    poly_pts: List[str] = []
+    dots_svg: List[str] = []
+    labels_svg: List[str] = []
+    for idx, (key, short_lbl, dx_off, dy_off) in enumerate(axis_meta):
+        val = max(0.0, min(100.0, float(axes.get(key, 0.0))))
+        ang = math.radians(-90.0 + idx * 60.0)
+        ox = cx + max_r * math.cos(ang)
+        oy = cy + max_r * math.sin(ang)
+        spokes_svg.append(
+            f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{ox:.1f}" y2="{oy:.1f}" stroke="rgba(212,175,55,0.20)" stroke-width="1"/>'
+        )
+        pr = max_r * (val / 100.0)
+        vx = cx + pr * math.cos(ang)
+        vy = cy + pr * math.sin(ang)
+        poly_pts.append(f"{vx:.1f},{vy:.1f}")
+        dot_color = "#6CA98B" if val >= 75.0 else ("#D4AF37" if val >= 50.0 else "#C98A4B")
+        dots_svg.append(
+            f'<circle cx="{vx:.1f}" cy="{vy:.1f}" r="4.5" fill="{dot_color}" stroke="#0B0C10" stroke-width="1.5"/>'
+        )
+        lx = cx + (max_r + 22.0) * math.cos(ang) + dx_off
+        ly = cy + (max_r + 22.0) * math.sin(ang) + dy_off
+        anchor = "middle" if abs(dx_off) < 1.0 else ("start" if dx_off > 0 else "end")
+        labels_svg.append(
+            f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" fill="#F8F6F0" font-size="10.5" font-weight="600">'
+            f'{html.escape(short_lbl)} ({int(round(val))})</text>'
+        )
+
+    h_idx = float(holistic.get("harmonic_resilience_index") or 0.0)
+    return (
+        f'<svg id="kpf432-holistic-radar-svg" width="{int(size)}" height="{int(size)}" viewBox="0 0 360 360" '
+        'role="img" aria-label="KPF-432 6-Axis Holistic Resilience Radar">'
+        '<rect x="2" y="2" width="356" height="356" rx="16" fill="#0B0C10" stroke="rgba(212,175,55,0.38)" stroke-width="1.5"/>'
+        + "".join(rings_svg)
+        + "".join(spokes_svg)
+        + f'<polygon points="{" ".join(poly_pts)}" fill="rgba(212,175,55,0.24)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>'
+        + "".join(dots_svg)
+        + "".join(labels_svg)
+        + f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="22" fill="rgba(11,12,16,0.92)" stroke="#D4AF37" stroke-width="1.2"/>'
+        + f'<text x="{cx:.1f}" y="{cy - 2:.1f}" text-anchor="middle" fill="#D4AF37" font-size="12.5" font-weight="700">{int(round(h_idx))}</text>'
+        + f'<text x="{cx:.1f}" y="{cy + 11:.1f}" text-anchor="middle" fill="#B5B0A2" font-size="7.5" letter-spacing="0.06em">HARMONIC</text>'
+        '</svg>'
+    )
+
+
 def render_executive_html_report(
     report: Dict[str, Any],
     license_info: Optional[Dict[str, Any]] = None,
@@ -2474,9 +2755,14 @@ def render_executive_html_report(
     ratchet = report.get("ratchet")
     probes = report.get("tls_probes") or []
     lic = license_info or report.get("license") or {"tier": "OPEN_SOURCE_CORE", "commercial_authorized": False}
+    holistic = report.get("holistic_radar") or evaluate_holistic_resilience_radar(
+        report,
+        ratchet=ratchet if isinstance(ratchet, dict) else None,
+    )
+    radar_svg = render_holistic_radar_svg(holistic, size=320)
 
     canonical_digest = shake256_hex(json.dumps(report, sort_keys=True, ensure_ascii=False), 32)
-    accent = "#2ea043" if score >= 80 else ("#b8912e" if score >= 50 else "#cf222e")
+    accent = "#6CA98B" if score >= 80 else ("#C98A4B" if score >= 50 else "#B05454")
     circ = 263.89
     dash = max(0.0, min(circ, circ * (1.0 - max(0.0, min(100.0, score)) / 100.0)))
 
@@ -2543,6 +2829,20 @@ def render_executive_html_report(
     steps_li = "".join(f"<li>{e(str(s))}</li>" for s in (mig.get("recommended_steps") or ["Keep multi-basis PQC checks enabled in CI."]))
     hyg_val = "CLEAN" if hygiene.get("clean", True) else f"{int(hygiene.get('error_count', 0))} err / {int(hygiene.get('warning_count', 0))} warn"
     mig_mode_txt = f"{str(mig.get('policy_mode', 'observe')).upper()} ({'PASS' if mig.get('policy_passed', True) else 'BLOCKED'})"
+    h_verdict = str(holistic.get("balance_verdict") or "UNKNOWN")
+    h_idx = float(holistic.get("harmonic_resilience_index") or 0.0)
+    h_spread = float(holistic.get("imbalance_spread") or 0.0)
+    h_cls = "ok" if h_verdict == "HARMONIC_ALL_ROUND_READY" else ("warn" if h_verdict == "SKEWED_SPECIALIST_REBALANCE_NEEDED" else "err")
+    dir_items = "".join(
+        f"<li><span class='pill {'err' if d.get('priority') == 'P0' else ('warn' if d.get('priority') == 'P1' else 'ok')}'>{e(str(d.get('priority', 'P1')))}</span> "
+        f"<code>{e(str(d.get('axis', '')))}</code> ({e(str(d.get('current_score', 0)))} &rarr; {e(str(d.get('target_score', 85)))}): "
+        f"{e(str(d.get('agent_action', '')))}</li>"
+        for d in (holistic.get("rebalance_directives") or [])
+    )
+    buckets = holistic.get("h1_2027_urgency_buckets") or {}
+    b0 = len(buckets.get("TIER_0_IMMEDIATE_CRITICAL") or [])
+    b1 = len(buckets.get("TIER_1_PRE_2027_H1") or [])
+    b2 = len(buckets.get("TIER_2_MULTI_BASIS_ORTHOGONAL") or [])
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2550,35 +2850,45 @@ def render_executive_html_report(
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KPF-432 PQC & Perimeter Audit Report — {e(target)}</title>
 <style>
-  :root{{--bg:#f8f6f0;--ink:#111214;--card:#ffffff;--border:#e2ded3;--gold:#b8912e;--ok:#1f7a3a;--warn:#9a6700;--err:#b42318;--muted:#5c6066}}
+  :root{{--bg:#F8F6F0;--ink:#111214;--card:#FFFFFF;--border:rgba(155,116,27,.22);--gold:#D4AF37;--gold-deep:#9B741B;--ok:#1E6B47;--warn:#9A5D1F;--err:#8F3434;--muted:#58554E;--signal-still-sage:#6CA98B;--signal-calm-amber:#C98A4B;--ease-sovereign:cubic-bezier(0.22,1,0.36,1)}}
   *{{box-sizing:border-box}}
-  body{{margin:0;padding:32px 24px;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}}
-  .wrap{{max-width:1080px;margin:0 auto}}
-  .hero{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px;background:#111214;color:#f8f6f0;border-radius:14px;padding:24px 28px;border:1px solid #2b2d32}}
-  .hero h1{{margin:4px 0 6px;font-size:24px;letter-spacing:-.02em}}
-  .eyebrow{{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#d4af37;font-weight:700}}
-  .meta{{font-size:13px;color:#b8bcc4}}
+  :where(a:any-link,button,summary):focus-visible{{outline:3px solid var(--gold);outline-offset:3px}}
+  body{{margin:0;padding:32px max(20px,env(safe-area-inset-left,0px));background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:clamp(0.92rem,1vw,1rem);line-height:1.55}}
+  .wrap{{max-width:1080px;margin:0 auto;container:report / inline-size}}
+  .hero{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px;background:radial-gradient(circle at 85% 20%,rgba(212,175,55,.12),transparent 52%),#0B0C10;color:#F8F6F0;border-radius:16px;padding:24px 28px;border:1px solid rgba(212,175,55,.32)}}
+  .hero h1{{margin:6px 0;font-size:clamp(1.25rem,2.4vw,1.65rem);letter-spacing:-.02em;text-wrap:balance}}
+  .eyebrow-row{{display:inline-flex;align-items:center;gap:8px}}
+  .eyebrow{{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#D4AF37;font-weight:700}}
+  .meta{{font-size:13px;color:#B5B0A2}}
   .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}}
-  .kpi{{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px}}
+  .radar-grid{{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:20px;align-items:center}}
+  @media (max-width:740px){{.radar-grid{{grid-template-columns:1fr}}}}
+  .dir-list{{margin:10px 0 0;padding-left:18px}}
+  .dir-list li{{margin-bottom:8px}}
+  .kpi{{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}}
   .kpi .lbl{{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}}
-  .kpi .val{{font-size:16px;font-weight:700;margin-top:4px;word-break:break-word}}
-  .card{{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:16px}}
-  h2{{margin:0 0 12px;font-size:16px;border-bottom:1px solid var(--border);padding-bottom:8px}}
+  .kpi .val{{font-size:16px;font-weight:700;margin-top:4px;overflow-wrap:anywhere}}
+  .card{{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:16px}}
+  h2{{margin:0 0 12px;font-size:16px;border-bottom:1px solid var(--border);padding-bottom:8px;text-wrap:balance}}
   table{{width:100%;border-collapse:collapse;font-size:13px}}
   th,td{{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}}
   th{{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}}
-  code{{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#f2efe6;padding:1px 5px;border-radius:4px}}
-  .pill{{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}}
-  .pill.ok{{background:#e6f4ea;color:var(--ok)}} .pill.warn{{background:#fff4db;color:var(--warn)}}
-  .pill.err{{background:#fdecec;color:var(--err)}} .pill.muted{{background:#eceae2;color:var(--muted)}}
+  code{{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#EFECE3;padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}}
+  .pill{{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}}
+  .pill.ok{{background:rgba(108,169,139,.18);color:var(--ok)}} .pill.warn{{background:rgba(201,138,75,.2);color:var(--warn)}}
+  .pill.err{{background:rgba(176,84,84,.16);color:var(--err)}} .pill.muted{{background:#ECEAE2;color:var(--muted)}}
   .footer{{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}}
+  @media (prefers-reduced-motion:no-preference){{.card,.kpi{{transition:transform 200ms var(--ease-sovereign),border-color 200ms var(--ease-sovereign)}}}}
   @media print{{body{{background:#fff;padding:0}} .hero{{-webkit-print-color-adjust:exact;print-color-adjust:exact}} .card,.kpi{{break-inside:avoid}}}}
 </style>
 </head>
 <body><div class="wrap">
   <header class="hero">
     <div>
-      <div class="eyebrow">KPF-432 v{e(VERSION)} &bull; PQC, Perimeter &amp; NIS2 Audit Report</div>
+      <div class="eyebrow-row">
+        <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="#D4AF37" stroke-width="3"/><polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="#F5DF96" stroke-width="2"/><polygon points="32,18 20,44 26,44 32,30 38,44 44,44" fill="#D4AF37"/></svg>
+        <div class="eyebrow">KPF-432 v{e(VERSION)} &bull; Living Kintsugi PQC &amp; NIS2 Audit Report</div>
+      </div>
       <h1>Target: {e(target)}</h1>
       <div class="meta">Posture: <b>{e(posture)}</b> &bull; Tier: <b>{e(str(mig.get('current_tier') or 'N/A'))}</b> &bull; SHAKE256 Seal: <code style="background:#23252a;color:#d4af37">{e(canonical_digest[:24])}...</code></div>
     </div>
@@ -2591,9 +2901,21 @@ def render_executive_html_report(
   </header>
   <section class="grid">
     <div class="kpi"><div class="lbl">Migration Mode</div><div class="val">{e(mig_mode_txt)}</div></div>
+    <div class="kpi"><div class="lbl">Harmonic Index</div><div class="val">{h_idx:.1f} / 100</div></div>
     <div class="kpi"><div class="lbl">Infra Perimeter</div><div class="val">{int(infra.get('critical_count', 0))} Critical / {int(infra.get('warning_count', 0))} Warn</div></div>
     <div class="kpi"><div class="lbl">Unicode Hygiene</div><div class="val">{e(hyg_val)}</div></div>
     <div class="kpi"><div class="lbl">License Tier</div><div class="val">{e(str(lic.get('tier') or 'OPEN_SOURCE_CORE'))}</div></div>
+  </section>
+  <section class='card'>
+    <h2>Holistic 6-Axis Resilience Radar &amp; Rebalance Directives</h2>
+    <div class='radar-grid'>
+      <div>{radar_svg}</div>
+      <div>
+        <p style='margin-top:0'><span class='pill {h_cls}'>{e(h_verdict)}</span> &nbsp; Harmonic Index: <b>{h_idx:.1f}</b> &bull; Skew Spread: <b>{h_spread:.1f}</b></p>
+        <p style='margin:6px 0;font-size:13px;color:var(--muted)'>H1 2027 Urgency Buckets: <b>{b0}</b> Immediate Critical &bull; <b>{b1}</b> Pre-2027-H1 &bull; <b>{b2}</b> Multi-Basis Orthogonal</p>
+        <ul class='dir-list'>{dir_items}</ul>
+      </div>
+    </div>
   </section>
   {probe_rows}
   <section class='card'><h2>Detected Cryptographic Families</h2><table><thead><tr><th>Family</th><th>Detected</th><th>Algorithms</th></tr></thead><tbody>{''.join(fam_rows)}</tbody></table></section>
@@ -2612,12 +2934,12 @@ def render_executive_html_report(
 _MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "kpf432_audit_repo",
-        "description": "Audit a local repository for post-quantum diversity, X.509/TLS/SSH/WireGuard/Docker perimeter risks, Unicode BiDi hygiene (CVE-2021-42574), CycloneDX 1.6 CBOM, and SARIF 2.1.0.",
+        "description": "Audit a local repository for post-quantum diversity, 6-axis holistic resilience radar, X.509/TLS/SSH/WireGuard/Docker perimeter risks, Unicode BiDi hygiene (CVE-2021-42574), CycloneDX 1.6 CBOM, and SARIF 2.1.0.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Directory path to audit"},
-                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce"], "default": "observe"},
+                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce", "ai-accelerated-2027"], "default": "observe"},
                 "allow_cjk": {"type": "boolean", "default": False},
                 "include_cbom": {"type": "boolean", "default": False},
                 "include_sarif": {"type": "boolean", "default": False},
@@ -2658,9 +2980,23 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "path": {"type": "string", "description": "Directory path to audit"},
                 "baseline_path": {"type": "string", "description": "Path to saved baseline JSON snapshot"},
-                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce"], "default": "hybrid"},
+                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce", "ai-accelerated-2027"], "default": "hybrid"},
             },
             "required": ["path", "baseline_path"],
+        },
+    },
+    {
+        "name": "kpf432_rebalance_plan",
+        "description": "Compute the 6-axis Holistic Resilience Radar (weak-link harmonic index, H1 2027 urgency buckets, and strictly defensive rebalance directives) to guide AI coding agents toward balanced cryptographic and perimeter hardening.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Directory path to evaluate"},
+                "mode": {"type": "string", "enum": ["observe", "hybrid", "enforce", "ai-accelerated-2027"], "default": "ai-accelerated-2027"},
+                "baseline_path": {"type": "string", "description": "Optional path to saved baseline JSON snapshot"},
+                "allow_cjk": {"type": "boolean", "default": False},
+            },
+            "required": ["path"],
         },
     },
 ]
@@ -2673,6 +3009,7 @@ def _mcp_dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             raise ValueError("Missing required 'path'")
         rep = audit_directory_diversity(target, allow_cjk=bool(arguments.get("allow_cjk", False)))
         rep["migration"] = evaluate_migration_policy(rep, mode=str(arguments.get("mode") or "observe"))
+        rep["holistic_radar"] = evaluate_holistic_resilience_radar(rep)
         if arguments.get("include_cbom"):
             rep["cbom"] = format_cyclonedx_cbom(rep)
         if arguments.get("include_sarif"):
@@ -2698,7 +3035,36 @@ def _mcp_dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         ratchet_res = evaluate_ratchet_baseline(rep, base_doc)
         rep["ratchet"] = ratchet_res
         rep["migration"] = evaluate_migration_policy(rep, mode=str(arguments.get("mode") or "hybrid"), ratchet=ratchet_res)
+        rep["holistic_radar"] = evaluate_holistic_resilience_radar(rep, ratchet=ratchet_res)
         return rep
+    if name == "kpf432_rebalance_plan":
+        target = str(arguments.get("path") or "").strip()
+        if not target:
+            raise ValueError("Missing required 'path'")
+        mode = str(arguments.get("mode") or "ai-accelerated-2027")
+        rep = audit_directory_diversity(target, allow_cjk=bool(arguments.get("allow_cjk", False)))
+        ratchet_res: Optional[Dict[str, Any]] = None
+        b_path = str(arguments.get("baseline_path") or "").strip()
+        if b_path:
+            base_doc = json.loads(Path(b_path).read_text(encoding="utf-8"))
+            ratchet_res = evaluate_ratchet_baseline(rep, base_doc)
+            rep["ratchet"] = ratchet_res
+        rep["migration"] = evaluate_migration_policy(rep, mode=mode, ratchet=ratchet_res)
+        holistic = evaluate_holistic_resilience_radar(rep, ratchet=ratchet_res)
+        rep["holistic_radar"] = holistic
+        return {
+            "version": VERSION,
+            "target": target,
+            "policy_mode": rep["migration"]["policy_mode"],
+            "diversity_score": rep["diversity_score"],
+            "posture": rep["posture"],
+            "migration": rep["migration"],
+            "holistic_radar": holistic,
+            "weakest_axes": holistic["weakest_axes"],
+            "h1_2027_urgency_buckets": holistic["h1_2027_urgency_buckets"],
+            "rebalance_directives": holistic["rebalance_directives"],
+            "defensive_guardrail": "DEFENSIVE_HARDENING_ONLY",
+        }
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
@@ -2932,6 +3298,8 @@ def run_self_test() -> Dict[str, Any]:
             cert_verified=True,
         )
         rep2["tls_probes"] = [probe_sim]
+        rep2["migration"] = mig_enforce
+        rep2["holistic_radar"] = evaluate_holistic_resilience_radar(rep2, ratchet=rat_regressed)
         sarif = format_sarif_report(rep2)
         cbom = format_cyclonedx_cbom(rep2)
         exec_html = render_executive_html_report(rep2, validate_license_key("KPF432-TEAM-VERIFIED0001"))
@@ -2942,6 +3310,13 @@ def run_self_test() -> Dict[str, Any]:
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
             "params": {"name": "kpf432_check_hygiene", "arguments": {"text": "ok \u202eBiDi", "filename": "x.py"}},
         })
+        mcp_reb = handle_mcp_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "kpf432_rebalance_plan", "arguments": {"path": str(tp), "mode": "ai-accelerated-2027"}},
+        })
+        mig_2027 = evaluate_migration_policy(rep, mode="ai-accelerated-2027", ratchet=rat_unchanged)
+        hol_radar = rep2["holistic_radar"]
+        radar_svg_check = render_holistic_radar_svg(hol_radar)
 
         hyg_cats = {f["category"] for f in rep["hygiene"]["findings"]}
         hygiene_ok = (
@@ -2977,11 +3352,20 @@ def run_self_test() -> Dict[str, Any]:
             and "@media print" in exec_html
             and "api.example.com:443" in exec_html
             and "SHAKE256" in exec_html
+            and "kpf432-holistic-radar-svg" in exec_html
         )
         mcp_server_ok = (
             isinstance(mcp_init, dict) and mcp_init["result"]["serverInfo"]["version"] == VERSION
-            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 4
+            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 5
             and isinstance(mcp_hyg, dict) and not mcp_hyg["result"]["structuredContent"]["clean"]
+            and isinstance(mcp_reb, dict) and len(mcp_reb["result"]["structuredContent"]["rebalance_directives"]) >= 1
+        )
+        holistic_radar_ok = (
+            len(hol_radar.get("axes") or {}) == 6
+            and isinstance(hol_radar.get("harmonic_resilience_index"), float)
+            and "<svg" in radar_svg_check
+            and "kpf432-holistic-radar-svg" in radar_svg_check
+            and mig_2027.get("deadline_target") == "2027-H1"
         )
         ratchet_baseline_ok = (
             rat_unchanged["ratchet_passed"] is True
@@ -3036,6 +3420,7 @@ def run_self_test() -> Dict[str, Any]:
         and tls_probe_analyzer_ok
         and html_report_ok
         and mcp_server_ok
+        and holistic_radar_ok
         and ratchet_baseline_ok
         and tiered_policy_ok
         and sarif_ok
@@ -3063,6 +3448,7 @@ def run_self_test() -> Dict[str, Any]:
         "tls_probe_analyzer_ok": tls_probe_analyzer_ok,
         "html_report_ok": html_report_ok,
         "mcp_server_ok": mcp_server_ok,
+        "holistic_radar_ok": holistic_radar_ok,
         "ratchet_baseline_ok": ratchet_baseline_ok,
         "tiered_policy_ok": tiered_policy_ok,
         "sarif_v21_ok": sarif_ok,
@@ -3097,7 +3483,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--fail-on-hygiene", action="store_true", help="Exit with code 3 if Unicode/BiDi/stray-token hygiene findings exist")
     parser.add_argument("--license-key", default="", help="Optional Polar.sh / Creem.io commercial license key (or KPF432_LICENSE_KEY env)")
     parser.add_argument("--min-score", type=float, default=0.0, help="Fail with exit code 2 if diversity score is below threshold")
-    parser.add_argument("--mode", choices=("observe", "hybrid", "enforce"), default="observe", help="Crypto-agility migration gate mode (observe|hybrid|enforce)")
+    parser.add_argument("--mode", choices=("observe", "hybrid", "enforce", "ai-accelerated-2027"), default="observe", help="Crypto-agility migration gate mode (observe|hybrid|enforce|ai-accelerated-2027)")
+    parser.add_argument("--policy", choices=("", "observe", "hybrid", "enforce", "ai-accelerated-2027"), default="", help="Alias for --mode (supports ai-accelerated-2027 H1 2027 deadline)")
     parser.add_argument("--write-baseline", default="", help="Optional output JSON path for a progressive ratchet baseline snapshot")
     parser.add_argument("--baseline", default="", help="Optional baseline JSON path to block new crypto/infra regressions (exit code 5)")
     parser.add_argument("--probe", action="append", default=[], help="Live TLS endpoint host[:port] to inspect (repeatable)")
@@ -3160,6 +3547,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         lic_info = validate_license_key(lic_val)
         probe_results = _probe_targets_from_args(args.probe, args.probe_file, float(args.probe_timeout))
 
+        effective_mode = args.policy or args.mode
         if args.audit:
             report = audit_directory_diversity(args.audit, allow_cjk=bool(args.allow_cjk))
             report["license"] = lic_info
@@ -3172,7 +3560,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 ratchet_res = evaluate_ratchet_baseline(report, base_doc)
                 report["ratchet"] = ratchet_res
 
-            report["migration"] = evaluate_migration_policy(report, mode=args.mode, ratchet=ratchet_res)
+            report["migration"] = evaluate_migration_policy(report, mode=effective_mode, ratchet=ratchet_res)
+            report["holistic_radar"] = evaluate_holistic_resilience_radar(report, ratchet=ratchet_res)
 
             if args.write_baseline:
                 _atomic_write_text(
@@ -3195,11 +3584,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     "findings": [],
                 },
                 "hygiene": {"clean": True, "error_count": 0, "warning_count": 0, "findings": []},
-                "migration": {"policy_mode": args.mode, "current_tier": "LIVE_TLS_PROBE", "policy_passed": True, "recommended_steps": []},
+                "migration": {"policy_mode": effective_mode, "current_tier": "LIVE_TLS_PROBE", "policy_passed": True, "recommended_steps": []},
                 "license": lic_info,
                 "tls_probes": probe_results,
             }
             ratchet_res = None
+            report["holistic_radar"] = evaluate_holistic_resilience_radar(report, ratchet=None)
 
         raw = json.dumps(report, ensure_ascii=False, indent=2)
         if args.out:
