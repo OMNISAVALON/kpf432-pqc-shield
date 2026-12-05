@@ -1,4 +1,4 @@
-# KPF-432 Multi-Basis PQC Shield, Perimeter Auditor, TLS Probe & MCP (`v1.3.0`)
+# KPF-432 Multi-Basis PQC Shield, Holistic Balance Radar, TLS Probe & MCP (`v1.4.0`)
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
@@ -7,7 +7,7 @@
 
 ---
 
-## What KPF-432 Does (`v1.3.0`)
+## What KPF-432 Does (`v1.4.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -19,11 +19,12 @@
    - **TLS / SSH / WireGuard / OpenSSL / K8s Hardening:** Flags `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5` version pinning, WireGuard peers missing `PresharedKey`, `cert-manager` classical keys, `openssl genrsa` in `Dockerfiles`, and committed PEM private-key blocks.
 3. **Live TLS Endpoint Probe (`--probe host:443` & `--probe-file`):**
    - Inspects live TLS handshakes over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: reports TLS protocol, negotiated cipher, exact leaf cert RSA/ECC/PQC details, expiry, and distinguishes managed CDN edges (Cloudflare/Fastly/Akamai) from self-hosted origin TLS.
-4. **Executive HTML/PDF Audit Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
-   - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) sealed with `SHAKE256`.
-   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, and `kpf432_check_ratchet` natively.
-5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce`) & Ratchet Baseline:**
-   - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, and lock in full multi-basis readiness with `--mode enforce`.
+4. **6-Axis Holistic Resilience Radar, Executive HTML Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
+   - Evaluates any repository and live TLS perimeter across **6 orthogonal axes** (`mathematical_foundation`, `live_perimeter`, `inventory_visibility`, `crypto_agility`, `code_and_prompt_hygiene`, `defensive_sovereignty`), computes a weak-link **Harmonic Resilience Index** (`skew_penalty`), classifies gaps into **H1 2027 Urgency Buckets** (`TIER_0_IMMEDIATE_CRITICAL`, `TIER_1_PRE_2027_H1`, `TIER_2_MULTI_BASIS_ORTHOGONAL`), and generates strictly defensive `rebalance_directives`.
+   - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) with an embedded **6-axis Kintsugi SVG radar**, sealed with `SHAKE256`.
+   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with 5 native tools so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, and `kpf432_rebalance_plan`.
+5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline:**
+   - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, target the H1 2027 critical transition window via `--policy ai-accelerated-2027`, and lock in full multi-basis readiness with `--mode enforce`.
 6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`):**
    - Catches **CVE-2021-42574 BiDi override/isolate controls** (`U+202A..U+202E`, `U+2066..U+2069`), **zero-width invisible characters** (`U+200B..U+200D`, `U+2060`), and unexpected **stray CJK UI tokens** (such as `U+6536 U+8D77` collapse-button glyphs) across code, configs, and manifests with line/column/codepoint reporting in SARIF 2.1.0. Pass `--allow-cjk` for CJK-localized repositories.
 7. **Reference Dual-Orthogonal Hybrid Signer (`Module-LWE AND Stateful WOTS+/Merkle`):**
@@ -42,8 +43,8 @@
 pip install kpf432-shield
 kpf432-shield --self-test
 
-# 1. Probe live TLS endpoints + generate an Executive HTML/PDF audit report
-kpf432-shield --audit ./src --probe example.com:443 --report-html kpf432-report.html --cbom cirg-cbom.json --sarif cirg-audit.sarif --fail-on-hygiene
+# 1. Probe live TLS endpoints + generate an Executive HTML/PDF audit report with 6-Axis Holistic Radar
+kpf432-shield --audit ./src --probe example.com:443 --policy ai-accelerated-2027 --report-html kpf432-report.html --cbom cirg-cbom.json --sarif cirg-audit.sarif --fail-on-hygiene
 
 # 2. Or run progressive ratchet mode with --baseline
 kpf432-shield --audit ./src --mode observe --write-baseline kpf432-baseline.json
