@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, Holistic Balance Radar, TLS Probe & MCP (v1.4.0)
+KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.5.0)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
 - Root 1: Structured algebraic lattice Module-LWE / Module-SIS (q=8380417, n=256, k=4, l=4, NTT)
 - Root 2: Stateful hash-tree WOTS+ (w=16, L=67) + Merkle tree (H=6, 64 one-time leaves)
 - Strict Dual-Orthogonal Conjunction (requires BOTH independent roots to pass)
-- 6-Axis Holistic Resilience Radar (`evaluate_holistic_resilience_radar`): weak-link harmonic
+- 8-Axis Holistic Resilience Radar (`evaluate_holistic_resilience_radar`): weak-link harmonic
   index + anti-skew rebalance directives across mathematics, perimeter, inventory, agility,
-  code hygiene, and defensive sovereignty
+  code hygiene, defensive sovereignty, provenance/license integrity, and information/claim hygiene
+- Provenance & License Integrity Auditor (`audit_provenance_and_license_integrity`): catches missing
+  attribution/anchors, Dual-License vs permissive metadata mismatches, and unencrypted HTTP dep URLs
+- Security News & Claim Hygiene Verifier (`evaluate_claim_and_news_hygiene` / `--audit-claim` / MCP):
+  separates verifiable engineering signals (NIST FIPS/RFC/CVE/reproducible commands) from hype/FUD
 - Infrastructure Perimeter Scanner: pure-Python ASN.1 DER X.509 & OpenSSH wire parsers,
   TLS/Nginx/HAProxy/OpenSSL (<3.5), WireGuard PSK, sshd_config, Kubernetes cert-manager, Dockerfile
 - Live TLS Endpoint Probe (--probe / --probe-file): TLS protocol, cipher, cert DER bits & CDN vs self-hosted
-- Executive HTML/PDF Report (--report-html) with embedded 6-axis Kintsugi SVG Radar + Built-in stdio MCP Server (--mcp)
+- Executive HTML/PDF Report (--report-html) with embedded 8-axis Kintsugi SVG Radar + Built-in stdio MCP Server (--mcp)
 - Tiered Crypto-Agility Policy Modes (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline
 - CIRG Algorithm Diversity Auditor + CycloneDX 1.6 CBOM + SARIF 2.1.0 (`baselineState`) export
 - Deterministic Unicode Hygiene Gate (CVE-2021-42574 BiDi overrides, zero-width, stray tokens)
@@ -46,7 +50,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -1604,9 +1608,231 @@ def audit_directory_diversity(
             "allow_cjk": allow_cjk,
             "findings": hygiene_findings[:200],
         },
+        "provenance": audit_provenance_and_license_integrity(root),
+        "claim_hygiene": (
+            evaluate_claim_and_news_hygiene(
+                (root / "README.md").read_text(encoding="utf-8", errors="ignore"),
+                source_label="README.md",
+            )
+            if (root / "README.md").exists()
+            else evaluate_claim_and_news_hygiene(
+                "NIST ML-KEM ML-DSA SLH-DSA TLSv1.3 baseline caveat: reference repository without README",
+                source_label="default",
+            )
+        ),
     }
     report["migration"] = evaluate_migration_policy(report, mode="observe")
     return report
+
+
+def audit_provenance_and_license_integrity(root_dir: Union[str, Path]) -> Dict[str, Any]:
+    """Audit repository authorship attribution, license metadata consistency, and integrity anchors."""
+    root = Path(root_dir).resolve()
+    findings: List[Dict[str, Any]] = []
+    score = 35.0
+
+    license_candidates = [root / n for n in ("LICENSE.md", "LICENSE", "LICENSE.txt", "COPYING") if (root / n).is_file()]
+    has_license_file = len(license_candidates) > 0
+    license_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in license_candidates)
+    if has_license_file:
+        score += 25.0
+    else:
+        findings.append({
+            "rule_id": "KPF-PROV-MISSING-LICENSE",
+            "severity": "warning",
+            "file": str(root.name),
+            "detail": "missing_license_file",
+            "message": "No LICENSE / LICENSE.md file found in repository root.",
+        })
+
+    manifest_candidates = [
+        root / n
+        for n in ("CITATION.cff", "pyproject.toml", "package.json", "Cargo.toml", "SECURITY.md", "README.md")
+        if (root / n).is_file()
+    ]
+    combined_meta = license_text + "\n" + "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in manifest_candidates)
+    has_attribution = bool(re.search(r"\b(copyright|author|authors|holder|attribution|omnisavalon)\b", combined_meta, re.IGNORECASE))
+    if has_attribution:
+        score += 20.0
+    else:
+        findings.append({
+            "rule_id": "KPF-PROV-MISSING-ATTRIBUTION",
+            "severity": "warning",
+            "file": str(root.name),
+            "detail": "missing_author_attribution",
+            "message": "No explicit author/copyright attribution found across license or manifests.",
+        })
+
+    sig_or_anchor_files = list(root.glob("*.sig.json")) + list(root.glob("*SHA256*"))
+    has_citation_or_anchor = bool(
+        (root / "CITATION.cff").is_file()
+        or (root / "SECURITY.md").is_file()
+        or len(sig_or_anchor_files) > 0
+    )
+    if has_citation_or_anchor:
+        score += 20.0
+    else:
+        findings.append({
+            "rule_id": "KPF-PROV-NO-INTEGRITY-ANCHOR",
+            "severity": "info",
+            "file": str(root.name),
+            "detail": "missing_citation_or_security_anchor",
+            "message": "No CITATION.cff, SECURITY.md, or signed release checksum anchor present.",
+        })
+
+    lic_declares_dual_or_commercial = bool(
+        has_license_file
+        and re.search(r"\b(dual[- ]license|dual[- ]shield|commercial\b.{0,40}\brequires|proprietary|agpl)\b", license_text, re.IGNORECASE | re.DOTALL)
+    )
+    meta_files = [root / n for n in ("pyproject.toml", "CITATION.cff", "package.json") if (root / n).is_file()]
+    conflicting_permissive: List[str] = []
+    for mf in meta_files:
+        mtxt = mf.read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"\b(Apache-2\.0|Apache Software License|MIT|BSD-3-Clause|ISC)\b", mtxt, re.IGNORECASE):
+            conflicting_permissive.append(mf.name)
+
+    license_mismatch = lic_declares_dual_or_commercial and len(conflicting_permissive) > 0
+    if license_mismatch:
+        score -= 35.0
+        findings.append({
+            "rule_id": "KPF-PROV-LICENSE-MISMATCH",
+            "severity": "error",
+            "file": ", ".join(conflicting_permissive),
+            "detail": "dual_license_vs_permissive_osi",
+            "message": "LICENSE file declares commercial/dual-license restrictions while package metadata declares a permissive OSI license (risk of unintended permissive reuse).",
+        })
+
+    dep_files = [root / n for n in ("pyproject.toml", "requirements.txt", "package.json") if (root / n).is_file()]
+    for df in dep_files:
+        dtxt = df.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(r"http://(?!localhost\b|127\.0\.0\.1\b|example\.com\b)[^\s\"'>]+", dtxt, re.IGNORECASE):
+            score -= 15.0
+            findings.append({
+                "rule_id": "KPF-PROV-INSECURE-DEP-URL",
+                "severity": "warning",
+                "file": df.name,
+                "detail": m.group(0)[:80],
+                "message": "Unencrypted http:// dependency or metadata URL detected; prefer HTTPS.",
+            })
+            break
+
+    has_notice_file = (root / "NOTICE").is_file() or (root / "NOTICE.md").is_file()
+    has_licensing_continuum = (root / "LICENSING_CONTINUUM.md").is_file()
+    if license_mismatch:
+        license_model = "MISMATCHED_CONFLICT"
+    elif has_license_file and has_licensing_continuum and (has_notice_file or has_citation_or_anchor):
+        license_model = "EVOLUTIONARY_LICENSE_CONTINUUM"
+    elif lic_declares_dual_or_commercial:
+        license_model = "ALIGNED_DUAL_OR_PROPRIETARY"
+    elif has_license_file:
+        license_model = "ALIGNED_OPEN_SOURCE"
+    else:
+        license_model = "UNLICENSED"
+
+    score = round(max(0.0, min(100.0, score)), 1)
+    return {
+        "score": score,
+        "findings_count": len(findings),
+        "error_count": sum(1 for f in findings if f.get("severity") == "error"),
+        "warning_count": sum(1 for f in findings if f.get("severity") == "warning"),
+        "has_license_file": has_license_file,
+        "has_notice_file": has_notice_file,
+        "has_licensing_continuum": has_licensing_continuum,
+        "has_citation_or_anchor": has_citation_or_anchor,
+        "license_mismatch_detected": license_mismatch,
+        "license_model": license_model,
+        "findings": findings,
+    }
+
+
+def evaluate_claim_and_news_hygiene(text: str, source_label: str = "inline") -> Dict[str, Any]:
+    """Deterministically score security/cryptography articles or claims for Signal vs Unverified Hype."""
+    raw = str(text or "")
+    score = 50.0
+    anchors: List[str] = []
+    hype_flags: List[Dict[str, str]] = []
+
+    has_standard = bool(re.search(
+        r"\b(NIST|FIPS\s*(?:202|203|204|205)|CNSA\s*2\.0|RFC\s*\d+|CVE-\d{4}-\d+|ISO/IEC|CycloneDX|SARIF)\b",
+        raw,
+        re.IGNORECASE,
+    ))
+    if has_standard:
+        score += 15.0
+        anchors.append("STANDARD_OR_SPEC_REFERENCE")
+
+    has_primitive = bool(re.search(
+        r"\b(ML-?KEM|ML-?DSA|SLH-?DSA|X25519MLKEM768|RSA-?(?:1024|2048|4096)|ECDSA|Ed25519|TLSv1\.[23]|PresharedKey|OpenSSL\s*3\.5|SHAKE256|Module-?LWE|WOTS\+?)\b",
+        raw,
+        re.IGNORECASE,
+    ))
+    if has_primitive:
+        score += 15.0
+        anchors.append("CONCRETE_CRYPTO_OR_PROTOCOL_PRIMITIVE")
+
+    has_repro = bool(re.search(
+        r"(```|--(?:audit|probe|policy|report-html|cbom|sarif|mcp)\b|\b(?:pip install|git clone)\b|https?://(?:[^\s/]*\.)?(?:nist\.gov|ietf\.org|github\.com|cve\.org|openssl\.org)\b)",
+        raw,
+        re.IGNORECASE,
+    ))
+    if has_repro:
+        score += 10.0
+        anchors.append("REPRODUCIBLE_ARTIFACT_OR_PRIMARY_LINK")
+
+    has_scope = bool(re.search(
+        r"\b(limitation|caveat|not wire-compatible|reference implementation|no immediate threat|does not affect|without breaking|passive|under development|no release date)\b",
+        raw,
+        re.IGNORECASE,
+    ))
+    if has_scope:
+        score += 10.0
+        anchors.append("EXPLICIT_SCOPE_OR_CAVEAT")
+
+    if re.search(
+        r"\b(100%\s*unhackable|unbreakable\s+forever|impossible\s+to\s+hack|breaks\s+all\s+encryption\s+overnight|end\s+of\s+the\s+internet|quantum\s+apocalypse|military[-\s]grade\s+encryption)\b",
+        raw,
+        re.IGNORECASE,
+    ):
+        score -= 25.0
+        hype_flags.append({
+            "rule_id": "KPF-CLAIM-ABSOLUTE-HYPE",
+            "message": "Absolute unsubstantiated cryptographic superlative or catastrophic hype detected.",
+        })
+
+    if re.search(r"\b(experts?\s+(?:say|warn|claim)|insiders?\s+reveal|secretly\s+broken|shocking\s+leak)\b", raw, re.IGNORECASE) and not has_standard:
+        score -= 15.0
+        hype_flags.append({
+            "rule_id": "KPF-CLAIM-UNATTRIBUTED-AUTHORITY",
+            "message": "Anonymous or vague authority cited without a verifiable CVE, RFC, or NIST specification.",
+        })
+
+    if len(raw.strip()) > 120 and not has_standard and not has_primitive:
+        score -= 15.0
+        hype_flags.append({
+            "rule_id": "KPF-CLAIM-NO-TECHNICAL-ANCHORS",
+            "message": "Security/tech claim lacks concrete algorithm parameters, protocol versions, or standards citations.",
+        })
+
+    score = round(max(0.0, min(100.0, score)), 1)
+    if score >= 75.0 and len(hype_flags) == 0:
+        verdict = "VERIFIABLE_ENGINEERING_SIGNAL"
+    elif score >= 45.0:
+        verdict = "PARTIAL_NEEDS_PRIMARY_SOURCE"
+    else:
+        verdict = "SENSATIONAL_OR_UNVERIFIED_HYPE"
+
+    return {
+        "source": source_label,
+        "claim_hygiene_score": score,
+        "verdict": verdict,
+        "evidence_anchors": anchors,
+        "hype_or_fud_flags": hype_flags,
+        "verification_checklist": [
+            "Check primary RFC / NIST FIPS / CVE / advisories directly instead of secondary headlines.",
+            "Verify exact affected versions, protocol handshakes, and reproducible commands (--probe / --audit).",
+            "Distinguish research capability announcements from immediate production exploitability.",
+        ],
+    }
 
 
 # =============================================================================
@@ -1895,6 +2121,15 @@ def evaluate_holistic_resilience_radar(
         sov_score -= 15.0
     sov_score = round(max(0.0, min(100.0, sov_score)), 1)
 
+    # 7. Provenance & License Integrity
+    prov = report.get("provenance") or {}
+    prov_rules = {str(x.get("rule_id") or "") for x in (prov.get("findings") or [])}
+    prov_score = round(max(0.0, min(100.0, float(prov.get("score") if prov.get("score") is not None else 65.0))), 1)
+
+    # 8. Information & Claim Hygiene
+    claim_hyg = report.get("claim_hygiene") or {}
+    claim_score = round(max(0.0, min(100.0, float(claim_hyg.get("claim_hygiene_score") if claim_hyg.get("claim_hygiene_score") is not None else 75.0))), 1)
+
     axes: Dict[str, float] = {
         "mathematical_foundation": math_score,
         "live_perimeter": perim_score,
@@ -1902,10 +2137,13 @@ def evaluate_holistic_resilience_radar(
         "crypto_agility": agility_score,
         "code_and_prompt_hygiene": hygiene_score,
         "defensive_sovereignty": sov_score,
+        "provenance_and_license_integrity": prov_score,
+        "information_and_claim_hygiene": claim_score,
     }
     axis_values = list(axes.values())
-    arithmetic_mean = round(sum(axis_values) / 6.0, 2)
-    harmonic_raw = 6.0 / sum(1.0 / max(v, 5.0) for v in axis_values)
+    n_axes = float(len(axis_values))
+    arithmetic_mean = round(sum(axis_values) / n_axes, 2)
+    harmonic_raw = n_axes / sum(1.0 / max(v, 5.0) for v in axis_values)
     imbalance_spread = round(max(axis_values) - min(axis_values), 2)
     skew_penalty = round(max(0.0, (imbalance_spread - 25.0) * 0.25), 2)
     harmonic_resilience_index = round(max(0.0, min(100.0, harmonic_raw - skew_penalty)), 2)
@@ -1939,12 +2177,16 @@ def evaluate_holistic_resilience_radar(
         tier1.append("Upgrade perimeter configs to TLSv1.3 + X25519MLKEM768, OpenSSL >= 3.5, SSH mlkem768x25519-sha256, and WireGuard PSK.")
     if infra_files_scanned == 0 and len(probes) == 0:
         tier1.append("No infrastructure configs or live TLS endpoints probed yet; add --probe host:443 for H1 2027 visibility.")
+    if "KPF-PROV-LICENSE-MISMATCH" in prov_rules:
+        tier1.append("Align LICENSE.md commercial/dual-license terms with pyproject.toml/CITATION.cff metadata to prevent unintended permissive reuse.")
 
     tier2: List[str] = []
     if lattice_mono:
         tier2.append("Add orthogonal non-lattice backup (SLH-DSA / XMSS / WOTS+ or code-based HQC/McEliece) to eliminate lattice monoculture.")
     if ratchet is None or policy_mode == "observe":
         tier2.append("Lock in a --write-baseline ratchet and promote CI gate to --policy hybrid or --policy ai-accelerated-2027.")
+    if claim_score < 70.0:
+        tier2.append("Strengthen documentation/claims with explicit NIST/RFC/CVE citations, reproducible commands, and clear scope caveats.")
 
     action_map = {
         "mathematical_foundation": "Retire standalone classical public-key usage and pair ML-KEM/ML-DSA with orthogonal hash-based (SLH-DSA/WOTS+) signatures.",
@@ -1953,6 +2195,8 @@ def evaluate_holistic_resilience_radar(
         "crypto_agility": "Save an immutable snapshot via --write-baseline and enforce --baseline with --policy ai-accelerated-2027 in CI.",
         "code_and_prompt_hygiene": "Strip CVE-2021-42574 BiDi override controls, zero-width invisibles, and stray script tokens, and enforce --fail-on-hygiene.",
         "defensive_sovereignty": "Eliminate committed private keys from git history, validate live X.509 chains strictly, and preserve defensive-only controls.",
+        "provenance_and_license_integrity": "Align LICENSE file with package manifest metadata (fix KPF-PROV-LICENSE-MISMATCH), maintain CITATION.cff and signed release checksums.",
+        "information_and_claim_hygiene": "Anchor technical claims with primary NIST/RFC/CVE citations, reproducible commands, and honest scope caveats; avoid hype.",
     }
     directives: List[Dict[str, Any]] = []
     for axis_name, axis_val in sorted_axes:
@@ -1972,7 +2216,7 @@ def evaluate_holistic_resilience_radar(
             "priority": "P2",
             "current_score": sorted_axes[0][1],
             "target_score": 100.0,
-            "agent_action": "All 6 holistic axes are >= 85; keep --policy ai-accelerated-2027 and --baseline active in CI.",
+            "agent_action": "All 8 holistic axes are >= 85; keep --policy ai-accelerated-2027 and --baseline active in CI.",
             "guardrail": "DEFENSIVE_HARDENING_ONLY",
         })
 
@@ -2672,23 +2916,27 @@ def _probe_targets_from_args(probes: Optional[Sequence[str]], probe_file: str, t
 # =============================================================================
 
 def render_holistic_radar_svg(holistic: Dict[str, Any], size: int = 340) -> str:
-    """Render a zero-dependency W3C SVG 6-axis Holistic Resilience Radar (Avalon.Veritas Kintsugi Canon)."""
+    """Render a zero-dependency W3C SVG 8-axis Holistic Resilience Radar (Avalon.Veritas Kintsugi Canon)."""
     axes = holistic.get("axes") or {}
     axis_meta = [
-        ("mathematical_foundation", "Math Basis", 0.0, -18.0),
-        ("live_perimeter", "Perimeter", 24.0, -4.0),
-        ("inventory_visibility", "Inventory", 24.0, 12.0),
-        ("crypto_agility", "Agility", 0.0, 22.0),
-        ("code_and_prompt_hygiene", "Hygiene", -24.0, 12.0),
-        ("defensive_sovereignty", "Sovereignty", -24.0, -4.0),
+        ("mathematical_foundation", "Math Basis", 0.0, -16.0, "middle"),
+        ("live_perimeter", "Perimeter", 12.0, -8.0, "start"),
+        ("inventory_visibility", "Inventory", 14.0, 4.0, "start"),
+        ("crypto_agility", "Agility", 12.0, 12.0, "start"),
+        ("code_and_prompt_hygiene", "Hygiene", 0.0, 20.0, "middle"),
+        ("defensive_sovereignty", "Sovereignty", -12.0, 12.0, "end"),
+        ("provenance_and_license_integrity", "Provenance", -14.0, 4.0, "end"),
+        ("information_and_claim_hygiene", "Claim Clarity", -12.0, -8.0, "end"),
     ]
-    cx, cy, max_r = 180.0, 176.0, 102.0
+    cx, cy, max_r = 210.0, 180.0, 94.0
+    n_axes = len(axis_meta)
+    step_deg = 360.0 / float(n_axes)
     rings_svg: List[str] = []
     for pct in (0.25, 0.5, 0.75, 1.0):
         r = max_r * pct
         pts = []
-        for idx in range(6):
-            ang = math.radians(-90.0 + idx * 60.0)
+        for idx in range(n_axes):
+            ang = math.radians(-90.0 + idx * step_deg)
             pts.append(f"{cx + r * math.cos(ang):.1f},{cy + r * math.sin(ang):.1f}")
         rings_svg.append(
             f'<polygon points="{" ".join(pts)}" fill="none" stroke="rgba(212,175,55,0.22)" stroke-width="1"/>'
@@ -2698,9 +2946,9 @@ def render_holistic_radar_svg(holistic: Dict[str, Any], size: int = 340) -> str:
     poly_pts: List[str] = []
     dots_svg: List[str] = []
     labels_svg: List[str] = []
-    for idx, (key, short_lbl, dx_off, dy_off) in enumerate(axis_meta):
+    for idx, (key, short_lbl, dx_off, dy_off, anchor) in enumerate(axis_meta):
         val = max(0.0, min(100.0, float(axes.get(key, 0.0))))
-        ang = math.radians(-90.0 + idx * 60.0)
+        ang = math.radians(-90.0 + idx * step_deg)
         ox = cx + max_r * math.cos(ang)
         oy = cy + max_r * math.sin(ang)
         spokes_svg.append(
@@ -2714,19 +2962,19 @@ def render_holistic_radar_svg(holistic: Dict[str, Any], size: int = 340) -> str:
         dots_svg.append(
             f'<circle cx="{vx:.1f}" cy="{vy:.1f}" r="4.5" fill="{dot_color}" stroke="#0B0C10" stroke-width="1.5"/>'
         )
-        lx = cx + (max_r + 22.0) * math.cos(ang) + dx_off
-        ly = cy + (max_r + 22.0) * math.sin(ang) + dy_off
-        anchor = "middle" if abs(dx_off) < 1.0 else ("start" if dx_off > 0 else "end")
+        lx = cx + (max_r + 20.0) * math.cos(ang) + dx_off
+        ly = cy + (max_r + 20.0) * math.sin(ang) + dy_off
         labels_svg.append(
             f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" fill="#F8F6F0" font-size="10.5" font-weight="600">'
             f'{html.escape(short_lbl)} ({int(round(val))})</text>'
         )
 
     h_idx = float(holistic.get("harmonic_resilience_index") or 0.0)
+    w_px = int(round(size * (420.0 / 360.0)))
     return (
-        f'<svg id="kpf432-holistic-radar-svg" width="{int(size)}" height="{int(size)}" viewBox="0 0 360 360" '
-        'role="img" aria-label="KPF-432 6-Axis Holistic Resilience Radar">'
-        '<rect x="2" y="2" width="356" height="356" rx="16" fill="#0B0C10" stroke="rgba(212,175,55,0.38)" stroke-width="1.5"/>'
+        f'<svg id="kpf432-holistic-radar-svg" width="{w_px}" height="{int(size)}" viewBox="0 0 420 360" '
+        'role="img" aria-label="KPF-432 8-Axis Holistic Resilience Radar">'
+        '<rect x="2" y="2" width="416" height="356" rx="16" fill="#0B0C10" stroke="rgba(212,175,55,0.38)" stroke-width="1.5"/>'
         + "".join(rings_svg)
         + "".join(spokes_svg)
         + f'<polygon points="{" ".join(poly_pts)}" fill="rgba(212,175,55,0.24)" stroke="#D4AF37" stroke-width="2.2" stroke-linejoin="round"/>'
@@ -2907,7 +3155,7 @@ def render_executive_html_report(
     <div class="kpi"><div class="lbl">License Tier</div><div class="val">{e(str(lic.get('tier') or 'OPEN_SOURCE_CORE'))}</div></div>
   </section>
   <section class='card'>
-    <h2>Holistic 6-Axis Resilience Radar &amp; Rebalance Directives</h2>
+    <h2>Holistic 8-Axis Resilience Radar &amp; Rebalance Directives</h2>
     <div class='radar-grid'>
       <div>{radar_svg}</div>
       <div>
@@ -2987,7 +3235,7 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "kpf432_rebalance_plan",
-        "description": "Compute the 6-axis Holistic Resilience Radar (weak-link harmonic index, H1 2027 urgency buckets, and strictly defensive rebalance directives) to guide AI coding agents toward balanced cryptographic and perimeter hardening.",
+        "description": "Compute the 8-axis Holistic Resilience Radar (weak-link harmonic index, H1 2027 urgency buckets, provenance/license integrity, claim hygiene, and strictly defensive rebalance directives) to guide AI coding agents toward balanced hardening.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -2997,6 +3245,18 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
                 "allow_cjk": {"type": "boolean", "default": False},
             },
             "required": ["path"],
+        },
+    },
+    {
+        "name": "kpf432_verify_claim_hygiene",
+        "description": "Audit a security news item, vendor claim, or technical article for Signal vs Unverified Hype (checks NIST FIPS, RFCs, CVE IDs, concrete crypto parameters, reproducible commands, scope caveats, and sensationalist FUD flags).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "News article, announcement, or technical claim text to inspect"},
+                "source_label": {"type": "string", "default": "mcp-input"},
+            },
+            "required": ["text"],
         },
     },
 ]
@@ -3065,6 +3325,10 @@ def _mcp_dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "rebalance_directives": holistic["rebalance_directives"],
             "defensive_guardrail": "DEFENSIVE_HARDENING_ONLY",
         }
+    if name == "kpf432_verify_claim_hygiene":
+        txt = str(arguments.get("text") or "")
+        lbl = str(arguments.get("source_label") or "mcp-input")
+        return evaluate_claim_and_news_hygiene(txt, source_label=lbl)
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
@@ -3314,9 +3578,27 @@ def run_self_test() -> Dict[str, Any]:
             "jsonrpc": "2.0", "id": 4, "method": "tools/call",
             "params": {"name": "kpf432_rebalance_plan", "arguments": {"path": str(tp), "mode": "ai-accelerated-2027"}},
         })
+        mcp_claim = handle_mcp_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+            "params": {"name": "kpf432_verify_claim_hygiene", "arguments": {"text": "NIST FIPS 203 ML-KEM and X25519MLKEM768 with --probe host:443 (caveat: passive handshake only).", "source_label": "self-test"}},
+        })
         mig_2027 = evaluate_migration_policy(rep, mode="ai-accelerated-2027", ratchet=rat_unchanged)
         hol_radar = rep2["holistic_radar"]
         radar_svg_check = render_holistic_radar_svg(hol_radar)
+
+        prov_dir = tp / "prov_test"
+        prov_dir.mkdir()
+        (prov_dir / "LICENSE.md").write_text("Dual-License: Commercial CI/CD requires paid license.\nAuthor: Test\n", encoding="utf-8")
+        (prov_dir / "pyproject.toml").write_text('license = {text = "Apache-2.0"}\n', encoding="utf-8")
+        prov_res = audit_provenance_and_license_integrity(prov_dir)
+        claim_hype = evaluate_claim_and_news_hygiene("100% unhackable! Experts say quantum apocalypse breaks all encryption overnight!")
+        claim_sig = evaluate_claim_and_news_hygiene("NIST FIPS 203/204 ML-KEM and ML-DSA with WireGuard PresharedKey caveat: reference implementation.")
+        provenance_and_claim_ok = (
+            prov_res["license_mismatch_detected"] is True
+            and any(f["rule_id"] == "KPF-PROV-LICENSE-MISMATCH" for f in prov_res["findings"])
+            and claim_hype["verdict"] == "SENSATIONAL_OR_UNVERIFIED_HYPE"
+            and claim_sig["verdict"] == "VERIFIABLE_ENGINEERING_SIGNAL"
+        )
 
         hyg_cats = {f["category"] for f in rep["hygiene"]["findings"]}
         hygiene_ok = (
@@ -3356,12 +3638,13 @@ def run_self_test() -> Dict[str, Any]:
         )
         mcp_server_ok = (
             isinstance(mcp_init, dict) and mcp_init["result"]["serverInfo"]["version"] == VERSION
-            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 5
+            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 6
             and isinstance(mcp_hyg, dict) and not mcp_hyg["result"]["structuredContent"]["clean"]
             and isinstance(mcp_reb, dict) and len(mcp_reb["result"]["structuredContent"]["rebalance_directives"]) >= 1
+            and isinstance(mcp_claim, dict) and mcp_claim["result"]["structuredContent"]["verdict"] == "VERIFIABLE_ENGINEERING_SIGNAL"
         )
         holistic_radar_ok = (
-            len(hol_radar.get("axes") or {}) == 6
+            len(hol_radar.get("axes") or {}) == 8
             and isinstance(hol_radar.get("harmonic_resilience_index"), float)
             and "<svg" in radar_svg_check
             and "kpf432-holistic-radar-svg" in radar_svg_check
@@ -3421,6 +3704,7 @@ def run_self_test() -> Dict[str, Any]:
         and html_report_ok
         and mcp_server_ok
         and holistic_radar_ok
+        and provenance_and_claim_ok
         and ratchet_baseline_ok
         and tiered_policy_ok
         and sarif_ok
@@ -3449,6 +3733,7 @@ def run_self_test() -> Dict[str, Any]:
         "html_report_ok": html_report_ok,
         "mcp_server_ok": mcp_server_ok,
         "holistic_radar_ok": holistic_radar_ok,
+        "provenance_and_claim_ok": provenance_and_claim_ok,
         "ratchet_baseline_ok": ratchet_baseline_ok,
         "tiered_policy_ok": tiered_policy_ok,
         "sarif_v21_ok": sarif_ok,
@@ -3491,11 +3776,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--probe-file", default="", help="Text file of live TLS endpoints (one host[:port] per line)")
     parser.add_argument("--probe-timeout", type=float, default=8.0, help="TLS probe timeout in seconds")
     parser.add_argument("--report-html", default="", help="Optional self-contained Executive HTML/PDF audit report output path")
+    parser.add_argument("--audit-claim", default="", help="Evaluate a security news item, claim string, or .txt/.md file path for Signal vs Hype hygiene")
     parser.add_argument("--mcp", action="store_true", help="Run built-in stdlib MCP JSON-RPC 2.0 server over stdio")
     args = parser.parse_args(argv)
 
     if args.mcp:
         return run_mcp_stdio_server()
+
+    if args.audit_claim:
+        claim_p = Path(args.audit_claim)
+        if claim_p.exists() and claim_p.is_file():
+            c_txt = claim_p.read_text(encoding="utf-8", errors="ignore")
+            c_lbl = str(claim_p)
+        else:
+            c_txt = str(args.audit_claim)
+            c_lbl = "cli-inline"
+        c_res = evaluate_claim_and_news_hygiene(c_txt, source_label=c_lbl)
+        raw_c = json.dumps(c_res, ensure_ascii=False, indent=2)
+        if args.out:
+            _atomic_write_text(Path(args.out), raw_c)
+        else:
+            print(raw_c)
+        return 0 if c_res["verdict"] != "SENSATIONAL_OR_UNVERIFIED_HYPE" else 6
 
     if args.self_test:
         res = run_self_test()
