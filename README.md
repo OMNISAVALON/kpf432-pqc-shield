@@ -3,7 +3,8 @@
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
-- **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON engineering ecosystem.* ([ROADMAP](ROADMAP.md))
+- **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md))
+- **Dec 2026 Live Study:** [40-Endpoint Public TLS & PQC Readiness Benchmark](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md) (`40/40` probed with `kpf432-shield --probe-file`)
 
 ---
 
