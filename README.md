@@ -1,14 +1,14 @@
-# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.5.0`)
+# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.5.1`)
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
-- **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md))
+- **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md) • [SECURITY](SECURITY.md))
 - **Dec 2026 Live Study:** [40-Endpoint Public TLS & PQC Readiness Benchmark](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md) (`40/40` probed with `kpf432-shield --probe-file`)
 
 ---
 
-## What KPF-432 Does (`v1.5.0`)
+## What KPF-432 Does (`v1.5.1`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
