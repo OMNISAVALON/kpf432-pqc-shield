@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.5.0)
+KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.5.1)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
@@ -37,6 +37,7 @@ import argparse
 import base64
 import datetime
 import hashlib
+import hmac
 import html
 import json
 import math
@@ -50,7 +51,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -87,12 +88,7 @@ def shake256_hex(data: Union[bytes, str], out_len: int = 32) -> str:
 
 
 def _ct_equal(a_str: str, b_str: str) -> bool:
-    a = (a_str or "").encode("utf-8")
-    b = (b_str or "").encode("utf-8")
-    diff = len(a) ^ len(b)
-    for x, y in zip(a, b):
-        diff |= x ^ y
-    return diff == 0
+    return hmac.compare_digest((a_str or "").encode("utf-8"), (b_str or "").encode("utf-8"))
 
 
 def _b64u_encode(raw: bytes) -> str:
@@ -368,8 +364,13 @@ def mlwe_sign(sk: Dict[str, Any], msg_bytes: bytes) -> Dict[str, Any]:
 
 
 def mlwe_verify(pk: Dict[str, Any], msg_bytes: bytes, sig: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(pk, dict) or not isinstance(sig, dict):
+        return {"valid": False, "reason": "INVALID_PAYLOAD_TYPE"}
     try:
-        rho = bytes.fromhex(str(pk["rho_hex"]))
+        rho_hex = str(pk["rho_hex"])
+        rho = bytes.fromhex(rho_hex)
+        if len(rho) != 32:
+            return {"valid": False, "reason": "INVALID_RHO_LENGTH"}
         t_bytes = _b64u_decode(str(pk["t_b64"]))
         t = _unpack_vec(t_bytes, LATTICE_K)
         z1 = _unpack_vec(_b64u_decode(str(sig["z1_b64"])), LATTICE_L)
@@ -378,6 +379,8 @@ def mlwe_verify(pk: Dict[str, Any], msg_bytes: bytes, sig: Dict[str, Any]) -> Di
         c_seed = bytes.fromhex(c_seed_hex)
         if len(c_seed) != 32:
             return {"valid": False, "reason": "INVALID_CHALLENGE_LENGTH"}
+        if c_seed_hex != c_seed.hex() or rho_hex != rho.hex():
+            return {"valid": False, "reason": "NON_CANONICAL_HEX"}
     except Exception as exc:
         return {"valid": False, "reason": f"DECODE_ERROR:{exc}"}
     bound = LATTICE_GAMMA1 - LATTICE_BETA
@@ -526,11 +529,21 @@ def wots_sign(sk: Dict[str, Any], msg_bytes: bytes) -> Dict[str, Any]:
 
 
 def wots_verify(pk: Dict[str, Any], msg_bytes: bytes, sig: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(pk, dict) or not isinstance(sig, dict):
+        return {"valid": False, "reason": "INVALID_PAYLOAD_TYPE"}
+    raw_leaf = sig.get("leaf_idx")
+    if isinstance(raw_leaf, bool) or not isinstance(raw_leaf, int):
+        return {"valid": False, "reason": "INVALID_LEAF_INDEX_TYPE"}
     try:
-        pk_seed = bytes.fromhex(str(pk["pk_seed_hex"]))
-        pk_root = bytes.fromhex(str(pk["pk_root_hex"]))
-        r_bytes = bytes.fromhex(str(sig["r_hex"]))
-        leaf_idx = int(sig["leaf_idx"])
+        pk_seed_hex = str(pk["pk_seed_hex"])
+        pk_root_hex = str(pk["pk_root_hex"])
+        r_hex = str(sig["r_hex"])
+        pk_seed = bytes.fromhex(pk_seed_hex)
+        pk_root = bytes.fromhex(pk_root_hex)
+        r_bytes = bytes.fromhex(r_hex)
+        if pk_seed_hex != pk_seed.hex() or pk_root_hex != pk_root.hex() or r_hex != r_bytes.hex():
+            return {"valid": False, "reason": "NON_CANONICAL_HEX"}
+        leaf_idx = raw_leaf
         sig_bytes = _b64u_decode(str(sig["wots_sig_b64"]))
         auth_bytes = _b64u_decode(str(sig["auth_path_b64"]))
     except Exception as exc:
@@ -621,12 +634,30 @@ def hybrid_sign(secret_key: Dict[str, Any], message: Union[bytes, str]) -> Dict[
 def hybrid_verify(public_key: Dict[str, Any], message: Union[bytes, str], signature: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(public_key, dict) or not isinstance(signature, dict):
         return {"valid": False, "reason": "INVALID_HYBRID_PAYLOAD"}
-    if "mlwe" not in public_key or "wots_merkle" not in public_key or "mlwe_sig" not in signature or "wots_merkle_sig" not in signature:
+    if (
+        not isinstance(public_key.get("mlwe"), dict)
+        or not isinstance(public_key.get("wots_merkle"), dict)
+        or not isinstance(signature.get("mlwe_sig"), dict)
+        or not isinstance(signature.get("wots_merkle_sig"), dict)
+    ):
         return {"valid": False, "reason": "MISSING_HYBRID_ROOT"}
+    if signature.get("suite_id") is not None and str(signature.get("suite_id")) != SUITE_ID:
+        return {
+            "valid": False,
+            "suite_id": SUITE_ID,
+            "mlwe_valid": False,
+            "wots_merkle_valid": False,
+            "reason": "SUITE_ID_MISMATCH",
+        }
     msg_bytes = message.encode("utf-8") if isinstance(message, str) else bytes(message)
     expected_dig = shake256_hex(msg_bytes, 32)
-    sig_dig = str(signature.get("message_shake256_hex") or "")
-    digest_ok = (not sig_dig) or _ct_equal(sig_dig.lower(), expected_dig)
+    raw_sig_dig = signature.get("message_shake256_hex")
+    if raw_sig_dig is None or raw_sig_dig == "":
+        digest_ok = True
+    elif not isinstance(raw_sig_dig, str) or len(raw_sig_dig) != 64 or any(c not in "0123456789abcdef" for c in raw_sig_dig):
+        digest_ok = False
+    else:
+        digest_ok = _ct_equal(raw_sig_dig, expected_dig)
     mlwe_res = mlwe_verify(public_key["mlwe"], msg_bytes, signature["mlwe_sig"])
     wots_res = wots_verify(public_key["wots_merkle"], msg_bytes, signature["wots_merkle_sig"])
     mlwe_ok = bool(mlwe_res.get("valid")) and digest_ok
@@ -812,12 +843,16 @@ _OPENSSH_PUB_RE = re.compile(
 def _parse_der_tlv(data: bytes, offset: int) -> Tuple[int, int, int, int]:
     """Parse one ASN.1 DER TLV header and return (tag, val_start, val_end, next_offset)."""
     n = len(data)
-    if offset >= n:
+    if offset < 0 or offset >= n:
         raise ValueError("DER EOF")
     tag = data[offset]
     idx = offset + 1
     if (tag & 0x1F) == 0x1F:
+        tag_octets = 0
         while idx < n and (data[idx] & 0x80):
+            tag_octets += 1
+            if tag_octets > 8:
+                raise ValueError("DER tag too long")
             idx += 1
         idx += 1
     if idx >= n:
@@ -842,16 +877,21 @@ def _parse_der_tlv(data: bytes, offset: int) -> Tuple[int, int, int, int]:
 
 def _decode_der_oid(raw: bytes) -> str:
     """Decode DER OBJECT IDENTIFIER value bytes into dotted decimal string."""
-    if not raw:
+    if not raw or len(raw) > 128 or (raw[-1] & 0x80):
         return ""
     first = raw[0]
     arcs = [first // 40, first % 40] if first < 80 else [2, first - 80]
     val = 0
+    arc_octets = 0
     for b in raw[1:]:
+        arc_octets += 1
+        if arc_octets > 16:
+            return ""
         val = (val << 7) | (b & 0x7F)
         if not (b & 0x80):
             arcs.append(val)
             val = 0
+            arc_octets = 0
     return ".".join(str(a) for a in arcs)
 
 
@@ -933,7 +973,7 @@ def inspect_pem_certificates(text: str, rel_path: str) -> List[Dict[str, Any]]:
     for match in _PEM_CERT_RE.finditer(text):
         line_no = text[:match.start()].count("\n") + 1
         b64_body = "".join(match.group(1).split())
-        if len(b64_body) < 16:
+        if len(b64_body) < 16 or len(b64_body) > 131_072:
             continue
         try:
             der = base64.b64decode(b64_body, validate=False)
@@ -3389,6 +3429,9 @@ def handle_mcp_jsonrpc_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 
+_MCP_MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+
+
 def run_mcp_stdio_server() -> int:
     """Run stdlib JSON-RPC 2.0 MCP server over stdin/stdout (supports ndjson and Content-Length framing)."""
     inp = sys.stdin.buffer
@@ -3401,24 +3444,45 @@ def run_mcp_stdio_server() -> int:
         if not stripped:
             continue
         framed = False
-        payload_bytes: bytes
+        payload_bytes: Optional[bytes] = None
+        pre_error: Optional[Dict[str, Any]] = None
         if stripped.lower().startswith(b"content-length:"):
             framed = True
-            length = int(stripped.split(b":", 1)[1].strip())
+            raw_len = stripped.split(b":", 1)[1].strip()
             while True:
                 hdr_line = inp.readline()
                 if not hdr_line or hdr_line in (b"\r\n", b"\n"):
                     break
-            payload_bytes = inp.read(length)
+            try:
+                length = int(raw_len)
+            except ValueError:
+                length = -1
+            if length <= 0 or length > _MCP_MAX_PAYLOAD_BYTES:
+                pre_error = {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32600, "message": "Invalid Request: invalid or oversized Content-Length"},
+                }
+            else:
+                payload_bytes = inp.read(length)
+        elif len(stripped) > _MCP_MAX_PAYLOAD_BYTES:
+            pre_error = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": "Invalid Request: payload exceeds 4 MiB cap"},
+            }
         else:
             payload_bytes = stripped
 
-        try:
-            msg = json.loads(payload_bytes.decode("utf-8"))
-        except Exception as exc:
-            resp: Optional[Dict[str, Any]] = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+        if pre_error is not None:
+            resp = pre_error
         else:
-            resp = handle_mcp_jsonrpc_message(msg)
+            try:
+                msg = json.loads((payload_bytes or b"").decode("utf-8"))
+            except Exception as exc:
+                resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+            else:
+                resp = handle_mcp_jsonrpc_message(msg)
 
         if resp is not None:
             raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
@@ -3686,6 +3750,25 @@ def run_self_test() -> Dict[str, Any]:
         lic_team,
     )
 
+    bad_bool_leaf = json.loads(json.dumps(sig1))
+    bad_bool_leaf["wots_merkle_sig"]["leaf_idx"] = True
+    bad_suite = json.loads(json.dumps(sig1))
+    bad_suite["suite_id"] = "WRONG-SUITE"
+    bad_upper_hex = json.loads(json.dumps(sig1))
+    bad_upper_hex["mlwe_sig"]["c_seed_hex"] = bad_upper_hex["mlwe_sig"]["c_seed_hex"].upper()
+    neg_off_rejected = False
+    try:
+        _parse_der_tlv(b"\x30\x00", -1)
+    except ValueError:
+        neg_off_rejected = True
+    defensive_hardening_ok = (
+        _decode_der_oid(bytes([0x81] * 5000 + [0x01])) == ""
+        and neg_off_rejected
+        and hybrid_verify(kp["public_key"], msg1, bad_bool_leaf)["valid"] is False
+        and hybrid_verify(kp["public_key"], msg1, bad_suite)["valid"] is False
+        and hybrid_verify(kp["public_key"], msg1, bad_upper_hex)["valid"] is False
+    )
+
     passed = (
         shake_kat_ok
         and ver_ok["valid"] is True
@@ -3698,6 +3781,7 @@ def run_self_test() -> Dict[str, Any]:
         and ver_bad_wots["valid"] is False
         and ver_bad_wots["wots_merkle_valid"] is False
         and ver_bad_wots["mlwe_valid"] is True
+        and defensive_hardening_ok
         and hygiene_ok
         and infra_perimeter_ok
         and tls_probe_analyzer_ok
@@ -3727,6 +3811,7 @@ def run_self_test() -> Dict[str, Any]:
         "valid_verification": ver_ok,
         "tamper_lattice_rejected": not ver_bad_lattice["valid"],
         "tamper_wots_rejected": not ver_bad_wots["valid"],
+        "defensive_hardening_ok": defensive_hardening_ok,
         "hygiene_detector_ok": hygiene_ok,
         "infra_perimeter_ok": infra_perimeter_ok,
         "tls_probe_analyzer_ok": tls_probe_analyzer_ok,
