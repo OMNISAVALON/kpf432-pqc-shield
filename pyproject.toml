@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpf432-shield"
-version = "1.5.0"
+version = "1.5.1"
 description = "Zero-dependency PQC algorithm diversity auditor, live TLS endpoint probe, 8-Axis Holistic Resilience Radar (with Provenance/License & Claim Hygiene), Executive HTML report & 6-tool MCP server (CycloneDX CBOM, SARIF 2.1.0, ASN.1 DER X.509, OpenSSH, WireGuard), tiered crypto-agility ratchet, and dual-orthogonal SHAKE256 signer."
 readme = "README.md"
 license = {text = "Apache-2.0"}
