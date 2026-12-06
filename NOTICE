@@ -1,0 +1,16 @@
+KPF-432 Multi-Basis PQC Shield
+Copyright 2026 Ihor Dietochevskyi (Игорь Деточевский / Ігор Дєточевський • OMNISAVALON)
+
+This product includes software developed by Ihor Dietochevskyi (OMNISAVALON)
+and the OMNISAVALON Web8+ engineering ecosystem.
+
+Canonical Origins & Public Prior Art Mirrors:
+- GitHub: https://github.com/OMNISAVALON/kpf432-pqc-shield
+- GitLab: https://gitlab.com/OMNISAVALON/kpf432-pqc-shield
+- PyPI:   https://pypi.org/project/kpf432-shield/
+
+This Stratum I release (`v1.x` Open Bridge) is licensed under the Apache License,
+Version 2.0 (see `LICENSE.md`). It forms Stratum I of the OMNISAVALON
+Evolutionary License Continuum documented in `LICENSING_CONTINUUM.md`.
+Under Section 4(d) of the Apache License 2.0, this NOTICE file must remain
+intact in all redistributions and derivative works.
