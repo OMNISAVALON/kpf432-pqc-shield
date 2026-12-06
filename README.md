@@ -1,4 +1,4 @@
-# KPF-432 Multi-Basis PQC Shield, Holistic Balance Radar, TLS Probe & MCP (`v1.4.0`)
+# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.5.0`)
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
@@ -8,7 +8,7 @@
 
 ---
 
-## What KPF-432 Does (`v1.4.0`)
+## What KPF-432 Does (`v1.5.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -20,10 +20,11 @@
    - **TLS / SSH / WireGuard / OpenSSL / K8s Hardening:** Flags `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5` version pinning, WireGuard peers missing `PresharedKey`, `cert-manager` classical keys, `openssl genrsa` in `Dockerfiles`, and committed PEM private-key blocks.
 3. **Live TLS Endpoint Probe (`--probe host:443` & `--probe-file`):**
    - Inspects live TLS handshakes over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: reports TLS protocol, negotiated cipher, exact leaf cert RSA/ECC/PQC details, expiry, and distinguishes managed CDN edges (Cloudflare/Fastly/Akamai) from self-hosted origin TLS.
-4. **6-Axis Holistic Resilience Radar, Executive HTML Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
-   - Evaluates any repository and live TLS perimeter across **6 orthogonal axes** (`mathematical_foundation`, `live_perimeter`, `inventory_visibility`, `crypto_agility`, `code_and_prompt_hygiene`, `defensive_sovereignty`), computes a weak-link **Harmonic Resilience Index** (`skew_penalty`), classifies gaps into **H1 2027 Urgency Buckets** (`TIER_0_IMMEDIATE_CRITICAL`, `TIER_1_PRE_2027_H1`, `TIER_2_MULTI_BASIS_ORTHOGONAL`), and generates strictly defensive `rebalance_directives`.
-   - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) with an embedded **6-axis Kintsugi SVG radar**, sealed with `SHAKE256`.
-   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with 5 native tools so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, and `kpf432_rebalance_plan`.
+4. **8-Axis Holistic Resilience Radar, Provenance & Claim Hygiene (`--audit-claim`), Executive HTML Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
+   - Evaluates any repository and live TLS perimeter across **8 orthogonal axes** (`mathematical_foundation`, `live_perimeter`, `inventory_visibility`, `crypto_agility`, `code_and_prompt_hygiene`, `defensive_sovereignty`, `provenance_and_license_integrity`, `information_and_claim_hygiene`), computes a weak-link **Harmonic Resilience Index** (`skew_penalty`), classifies gaps into **H1 2027 Urgency Buckets** (`TIER_0_IMMEDIATE_CRITICAL`, `TIER_1_PRE_2027_H1`, `TIER_2_MULTI_BASIS_ORTHOGONAL`), and generates strictly defensive `rebalance_directives`.
+   - Audits authorship attribution, `Apache-2.0` / manifest alignment (`KPF-PROV-LICENSE-MISMATCH`), and scores technical claims or news releases (`kpf432-shield --audit-claim "..."`) for primary-source anchors (NIST FIPS, RFC, CVE, reproducible flags) vs unverified hype.
+   - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) with an embedded **8-axis octagon Kintsugi SVG radar**, sealed with `SHAKE256`.
+   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with 6 native tools so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, `kpf432_rebalance_plan`, and `kpf432_verify_claim_hygiene`.
 5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline:**
    - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, target the H1 2027 critical transition window via `--policy ai-accelerated-2027`, and lock in full multi-basis readiness with `--mode enforce`.
 6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`):**
@@ -44,8 +45,11 @@
 pip install kpf432-shield
 kpf432-shield --self-test
 
-# 1. Probe live TLS endpoints + generate an Executive HTML/PDF audit report with 6-Axis Holistic Radar
+# 1. Probe live TLS endpoints + generate an Executive HTML/PDF audit report with 8-Axis Holistic Radar
 kpf432-shield --audit ./src --probe example.com:443 --policy ai-accelerated-2027 --report-html kpf432-report.html --cbom cirg-cbom.json --sarif cirg-audit.sarif --fail-on-hygiene
+
+# 1b. Verify technical claims / security news for primary standards vs unverified hype
+kpf432-shield --audit-claim "X25519MLKEM768 hybrid KEM per NIST FIPS 203, verified via kpf432-shield --probe"
 
 # 2. Or run progressive ratchet mode with --baseline
 kpf432-shield --audit ./src --mode observe --write-baseline kpf432-baseline.json
@@ -80,13 +84,19 @@ See [`example-release-workflow.yml`](example-release-workflow.yml) to enforce mi
 
 ---
 
-## Licensing (`ASL-ULPF` Dual-License)
+## Licensing (Evolutionary License Continuum)
 
-| Tier | Scope | Price |
+KPF-432 uses a non-conflicting **3-Stratum Evolutionary License Continuum** (see [`LICENSING_CONTINUUM.md`](LICENSING_CONTINUUM.md)):
+
+- **Stratum I — Open Bridge (`v1.x` CLI, 8-Axis Radar, MCP Server, WASM32 Verifier):** Licensed under canonical **`Apache-2.0`** ([`LICENSE.md`](LICENSE.md)) with mandatory Section 4(d) attribution ([`NOTICE`](NOTICE)). Every `v1.x` release remains permanently `Apache-2.0`.
+- **Stratum II — Enterprise Continuity & Pro Services (`v2.x+` Enterprise Fleet & Audits):** Separate commercial editions, signed SLAs, and 48h Express PQC/TLS/SSH/CBOM Audits offered under `LicenseRef-OMNISAVALON-Dual-Shield`.
+- **Stratum III — Sovereign Web8+ Core (`AVALON.OS` Ecosystem):** Governed in separate sovereign repositories under `LicenseRef-OMNISAVALON-ASL-ULPF-4.0`.
+
+| Tier | Stratum & Scope | Price |
 | :--- | :--- | :---: |
-| **Open-Source Core** | Personal use, academic research, and OSI-approved Open-Source projects (`kpf432_shield.py` CLI + WASM32 verifier) | **Free (`€0`)** |
-| **Team Commercial CI/CD License** | Proprietary commercial repositories, automated CI/CD SARIF/CBOM & perimeter ratchet gates | [**`€49` Polar.sh**](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [**Creem.io**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
-| **Enterprise Shield Pack** | Organization-wide CI/CD deployment across unlimited internal pipelines | [**`€99` Polar.sh**](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY) • [**Creem.io**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
-| **Express PQC, TLS/SSH & CBOM Audit (NIS2 Ready)** | Full repository + X.509/TLS/SSH/K8s perimeter audit within 48h (CycloneDX 1.6 CBOM, SARIF 2.1.0, `--baseline` ratchet JSON, migration plan + Team license) | [**`€199` Polar.sh**](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [**Creem.io**](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) |
+| **Stratum I — Open Bridge (`Apache-2.0`)** | Full `v1.x` CLI, 8-Axis Holistic Radar, `--audit-claim`, CBOM/SARIF, MCP Server & WASM32 verifier (attribution via `NOTICE`) | **Free (`€0`)** |
+| **Stratum II — Team Priority Continuity** | Priority CI/CD onboarding, pre-built compliance templates & Stratum II commercial continuity license (`Dual-Shield`) | [**`€49` Polar.sh**](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [**Creem.io**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
+| **Stratum II — Enterprise Shield Pack** | Organization-wide Stratum II fleet rights, custom policy packs & priority security advisory SLA (`Dual-Shield`) | [**`€99` Polar.sh**](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY) • [**Creem.io**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
+| **Stratum II — Express PQC, TLS/SSH & CBOM Audit (NIS2 Ready)** | Hands-on 48h repository + X.509/TLS/SSH/K8s perimeter audit (CycloneDX 1.6 CBOM, SARIF 2.1.0, `--baseline` ratchet JSON & migration plan) | [**`€199` Polar.sh**](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [**Creem.io**](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) |
 
-Interactive browser WASM32 verifier: `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — see `LICENSE.md` for full terms.
+Interactive browser WASM32 verifier: `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — see [`LICENSE.md`](LICENSE.md), [`NOTICE`](NOTICE), and [`LICENSING_CONTINUUM.md`](LICENSING_CONTINUUM.md).
