@@ -1,4 +1,4 @@
-# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.5.1`)
+# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.6.0`)
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
@@ -8,7 +8,7 @@
 
 ---
 
-## What KPF-432 Does (`v1.5.1`)
+## What KPF-432 Does (`v1.6.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -17,9 +17,9 @@
 2. **Infrastructure Perimeter Scanner (0 External ASN.1/OpenSSL Packages):**
    - **Pure-Python ASN.1 DER X.509 PEM Parser:** Decodes certificate OIDs (`RSA` with exact modulus bit length e.g. `RSA-1024`/`RSA-2048`, `sha1WithRSAEncryption`, `ECDSA`, `Ed25519`, plus NIST `ML-DSA` & `SLH-DSA`) directly from DER bytes.
    - **OpenSSH Wire Key Parser:** Extracts exact RSA bit lengths from `ssh-rsa`, `ssh-dss`, `ecdsa-*`, and `ssh-ed25519` public keys in `authorized_keys`, `known_hosts`, and `.pub` files.
-   - **TLS / SSH / WireGuard / OpenSSL / K8s Hardening:** Flags `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5` version pinning, WireGuard peers missing `PresharedKey`, `cert-manager` classical keys, `openssl genrsa` in `Dockerfiles`, and committed PEM private-key blocks.
-3. **Live TLS Endpoint Probe (`--probe host:443` & `--probe-file`):**
-   - Inspects live TLS handshakes over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: reports TLS protocol, negotiated cipher, exact leaf cert RSA/ECC/PQC details, expiry, and distinguishes managed CDN edges (Cloudflare/Fastly/Akamai) from self-hosted origin TLS.
+   - **TLS / SSH / WireGuard / OpenSSL / K8s & Chrome Mar 15 2027 ECDSA P-256 Hardening:** Flags `ECDSA P-256` (`secp256r1` / `prime256v1`) certificates, OpenSSL/Nginx parameters, and `cert-manager` `ECDSA size: 256` specs targeted by **Google Chrome's March 15, 2027 CA distrust** & **Mozilla P-256 phase-out** (`KPF-INFRA-X509-ECDSA-P256-MAR2027`, `KPF-INFRA-CONFIG-ECDSA-P256-MAR2027`), alongside `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5`, WireGuard peers missing `PresharedKey`, and committed PEM private-key blocks.
+3. **Live TLS Endpoint & CA Chain Probe (`--probe host:443` & `--probe-file`):**
+   - Inspects live TLS handshakes and full verified/unverified CA chains over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: flags leaf & CA `ECDSA P-256` chains (`KPF-PROBE-CERT-ECDSA-P256-MAR2027`, `KPF-PROBE-CA-ECDSA-P256-MAR2027`, `chrome_mar2027_p256_exposed`), reports TLS protocol, cipher, RSA/ECC/PQC details, expiry, and CDN vs self-hosted origin TLS.
 4. **8-Axis Holistic Resilience Radar, Provenance & Claim Hygiene (`--audit-claim`), Executive HTML Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
    - Evaluates any repository and live TLS perimeter across **8 orthogonal axes** (`mathematical_foundation`, `live_perimeter`, `inventory_visibility`, `crypto_agility`, `code_and_prompt_hygiene`, `defensive_sovereignty`, `provenance_and_license_integrity`, `information_and_claim_hygiene`), computes a weak-link **Harmonic Resilience Index** (`skew_penalty`), classifies gaps into **H1 2027 Urgency Buckets** (`TIER_0_IMMEDIATE_CRITICAL`, `TIER_1_PRE_2027_H1`, `TIER_2_MULTI_BASIS_ORTHOGONAL`), and generates strictly defensive `rebalance_directives`.
    - Audits authorship attribution, `Apache-2.0` / manifest alignment (`KPF-PROV-LICENSE-MISMATCH`), and scores technical claims or news releases (`kpf432-shield --audit-claim "..."`) for primary-source anchors (NIST FIPS, RFC, CVE, reproducible flags) vs unverified hype.
@@ -27,8 +27,9 @@
    - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with 6 native tools so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, `kpf432_rebalance_plan`, and `kpf432_verify_claim_hygiene`.
 5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline:**
    - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, target the H1 2027 critical transition window via `--policy ai-accelerated-2027`, and lock in full multi-basis readiness with `--mode enforce`.
-6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`):**
+6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`) & Formal Proof Trust-Kernel Hygiene:**
    - Catches **CVE-2021-42574 BiDi override/isolate controls** (`U+202A..U+202E`, `U+2066..U+2069`), **zero-width invisible characters** (`U+200B..U+200D`, `U+2060`), and unexpected **stray CJK UI tokens** (such as `U+6536 U+8D77` collapse-button glyphs) across code, configs, and manifests with line/column/codepoint reporting in SARIF 2.1.0. Pass `--allow-cjk` for CJK-localized repositories.
+   - Audits formal verification proofs (`.lean`, `.v`, `.thy`, `.dfy`, `.tla`) via `scan_formal_proof_hygiene` for unproven holes (`KPF-PROOF-UNPROVEN-HOLE`: `sorry`, `Admitted`, `oops`, `assume {:axiom}`), trust-kernel bypasses (`KPF-PROOF-KERNEL-BYPASS`: `@[implemented_by]`, `unsafe`, `native_decide`, `sorryAx`), and custom declarations (`KPF-PROOF-CUSTOM-AXIOM`) — escalating holes/bypasses directly to `TIER_0` in the 8-Axis Radar.
 7. **Reference Dual-Orthogonal Hybrid Signer (`Module-LWE AND Stateful WOTS+/Merkle`):**
    - **Root 1 (Algebraic Lattice):** `Module-LWE / Module-SIS` over `Z_8380417[X]/(X^256 + 1)` with `k=4, l=4, eta=2, tau=39, gamma1=131072`, unbiased rejection sampling, and negacyclic NTT.
    - **Root 2 (Stateful Hash Tree):** Stateful `WOTS+` (`w=16, 67` chains) + `Merkle Tree` (`H=6, 64` one-time leaves in CLI; `H=4` in browser demo) over `SHAKE256`, with strict monotonic `next_leaf_idx` persistence and exhaustion guards (`STATEFUL_WOTS_LEAVES_EXHAUSTED`).
