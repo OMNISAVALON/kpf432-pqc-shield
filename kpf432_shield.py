@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.5.1)
+KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.6.0)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
@@ -51,7 +51,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -703,7 +703,8 @@ _INFRA_NAMES = frozenset({
     "docker-compose.yml", "docker-compose.yaml", "Caddyfile",
 })
 _SPECIAL_CODE_NAMES = frozenset({"Makefile", "Jenkinsfile"}) | _INFRA_NAMES
-_SCAN_SUFFIXES = _CODE_SUFFIXES | _CONFIG_SUFFIXES | _INFRA_SUFFIXES | _DOC_SUFFIXES
+_PROOF_SUFFIXES = frozenset({".lean", ".v", ".thy", ".dfy", ".tla"})
+_SCAN_SUFFIXES = _CODE_SUFFIXES | _CONFIG_SUFFIXES | _INFRA_SUFFIXES | _DOC_SUFFIXES | _PROOF_SUFFIXES
 _IGNORE_DIRS = frozenset({".git", "__pycache__", "node_modules", "target", ".venv", "venv", "dist", "build"})
 
 _BIDI_RANGES = ((0x202A, 0x202E), (0x2066, 0x2069), (0x200E, 0x200F))
@@ -786,13 +787,16 @@ _CYCLONEDX_PRIMITIVE_MAP = {
 
 
 def _classify_file_kind(fp: Path) -> str:
+    suf = fp.suffix.lower()
+    if suf in _PROOF_SUFFIXES:
+        return "proof"
     if fp.name in _MANIFEST_NAMES:
         return "manifest"
-    if fp.suffix.lower() in _DOC_SUFFIXES:
+    if suf in _DOC_SUFFIXES:
         return "docs"
-    if fp.name in _INFRA_NAMES or fp.suffix.lower() in _INFRA_SUFFIXES:
+    if fp.name in _INFRA_NAMES or suf in _INFRA_SUFFIXES:
         return "infra"
-    if fp.suffix.lower() in _CONFIG_SUFFIXES:
+    if suf in _CONFIG_SUFFIXES:
         return "config"
     return "code"
 
@@ -1023,8 +1027,27 @@ def inspect_pem_certificates(text: str, rel_path: str) -> List[Dict[str, Any]]:
                 "message": f"X.509 certificate public key/signature uses {detail} ({rel_path}:{line_no})",
             })
 
+        has_ecdsa_p256 = ("1.2.840.10045.3.1.7" in oids)
+        if has_ecdsa_p256:
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "infra",
+                "category": "X509_CERT_ECDSA_P256_DEADLINE",
+                "rule_id": "KPF-INFRA-X509-ECDSA-P256-MAR2027",
+                "severity": "error",
+                "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "ECDSA",
+                "asset_type": "certificate",
+                "detail": "ECDSA-P256 (secp256r1)",
+                "message": (
+                    f"X.509 certificate uses ECDSA P-256 (secp256r1), subject to Google Chrome "
+                    f"March 15, 2027 CA distrust and Mozilla P-256 phase-out ({rel_path}:{line_no})"
+                ),
+            })
+
         ecc_items = [(a, lbl) for a, fam, lbl in matched if fam == "CLASSICAL_ASYMMETRIC" and not a.startswith("RSA")]
-        if ecc_items and not has_rsa:
+        if ecc_items and not has_rsa and not has_ecdsa_p256:
             algo_top, label_top = ecc_items[-1]
             norm_algo = "ED25519" if "ED25519" in algo_top or "ED448" in algo_top else "ECDSA"
             findings.append({
@@ -1150,6 +1173,9 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
     lines = text.splitlines()
     in_k8s_privkey_block = False
     k8s_privkey_indent = 0
+    k8s_privkey_alg = ""
+    k8s_privkey_size: Optional[int] = None
+    k8s_privkey_p256_emitted = False
     k8s_cert_context = ("kind: Certificate" in text) or ("cert-manager.io" in text)
 
     for line_no, raw_line in enumerate(lines, start=1):
@@ -1256,7 +1282,18 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                     "algorithm": algo_hit, "asset_type": "protocol", "detail": "TLS_HYBRID_PQC_GROUP",
                     "message": f"Hybrid PQC TLS KEM group configured in {rel_path}:{line_no}",
                 })
-            elif re.search(r"\b(?:prime256v1|secp\d+r1|X25519|X448)\b", stripped, re.I):
+            elif re.search(r"\b(?:prime256v1|secp256r1)\b", stripped, re.I):
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "ECDSA_P256_CONFIG", "rule_id": "KPF-INFRA-CONFIG-ECDSA-P256-MAR2027",
+                    "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "ECDSA", "asset_type": "certificate", "detail": "ECDSA-P256-MAR2027",
+                    "message": (
+                        f"TLS config references ECDSA P-256 (prime256v1/secp256r1) without hybrid PQC "
+                        f"(Chrome March 15, 2027 / Mozilla transition target) in {rel_path}:{line_no}"
+                    ),
+                })
+            elif re.search(r"\b(?:secp\d+r1|X25519|X448)\b", stripped, re.I):
                 findings.append({
                     "file": rel_path, "line": line_no, "layer": "infra",
                     "category": "TLS_GROUPS", "rule_id": "KPF-INFRA-TLS-CLASSICAL-GROUPS",
@@ -1281,6 +1318,9 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
         if k8s_cert_context and re.match(r"^privateKey\s*:\s*$", stripped):
             in_k8s_privkey_block = True
             k8s_privkey_indent = indent
+            k8s_privkey_alg = ""
+            k8s_privkey_size = None
+            k8s_privkey_p256_emitted = False
             continue
         if in_k8s_privkey_block and indent <= k8s_privkey_indent:
             in_k8s_privkey_block = False
@@ -1288,6 +1328,7 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
             m_k8s_alg = re.match(r"^algorithm\s*:\s*(RSA|ECDSA)\b", stripped, re.I)
             if m_k8s_alg:
                 k_alg = m_k8s_alg.group(1).upper()
+                k8s_privkey_alg = k_alg
                 findings.append({
                     "file": rel_path, "line": line_no, "layer": "infra",
                     "category": "K8S_CERTMANAGER", "rule_id": "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL",
@@ -1295,6 +1336,28 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                     "algorithm": k_alg, "asset_type": "certificate", "detail": f"cert-manager-{k_alg}",
                     "message": f"cert-manager Certificate uses classical {k_alg} key ({rel_path}:{line_no})",
                 })
+            m_k8s_sz = re.match(r"^size\s*:\s*(\d+)\b", stripped, re.I)
+            if m_k8s_sz:
+                k8s_privkey_size = int(m_k8s_sz.group(1))
+            if k8s_privkey_alg == "ECDSA" and k8s_privkey_size == 256 and not k8s_privkey_p256_emitted:
+                k8s_privkey_p256_emitted = True
+                findings.append({
+                    "file": rel_path, "line": line_no, "layer": "infra",
+                    "category": "ECDSA_P256_CONFIG", "rule_id": "KPF-INFRA-CONFIG-ECDSA-P256-MAR2027",
+                    "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                    "algorithm": "ECDSA", "asset_type": "certificate", "detail": "ECDSA-P256-MAR2027",
+                    "message": f"cert-manager Certificate specifies ECDSA P-256 (size: 256; Chrome March 15, 2027 / Mozilla target) ({rel_path}:{line_no})",
+                })
+
+        # OpenSSL ECDSA P-256 generation commands
+        if re.search(r"\bopenssl\s+(?:ecparam|genpkey)\b[^\n]*(?:prime256v1|secp256r1|\bP-?256\b)", stripped, re.I):
+            findings.append({
+                "file": rel_path, "line": line_no, "layer": "infra",
+                "category": "ECDSA_P256_CONFIG", "rule_id": "KPF-INFRA-CONFIG-ECDSA-P256-MAR2027",
+                "severity": "error", "family": "CLASSICAL_ASYMMETRIC",
+                "algorithm": "ECDSA", "asset_type": "certificate", "detail": "ECDSA-P256-MAR2027",
+                "message": f"OpenSSL ECDSA P-256 (prime256v1/secp256r1) key generation detected (Chrome March 15, 2027 / Mozilla target) in {rel_path}:{line_no}",
+            })
 
         # Dockerfile / shell keygen commands
         if re.search(r"\bopenssl\s+(?:genrsa|dsaparam)\b|\bssh-keygen\s+[^\n]*-t\s+(?:rsa|dsa)\b", stripped, re.I):
@@ -1355,6 +1418,63 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                     "algorithm": "X25519", "asset_type": "protocol", "detail": "WIREGUARD_NO_PSK",
                     "message": f"WireGuard peer relies on Curve25519 alone without PresharedKey ({rel_path}:{p_line})",
                 })
+
+    return findings
+
+
+def scan_formal_proof_hygiene(text: str, rel_path: str) -> List[Dict[str, Any]]:
+    """Audit Lean/Coq/Isabelle/Dafny/TLA+ formal proofs for unproven holes, axioms, and trust-kernel bypasses."""
+    findings: List[Dict[str, Any]] = []
+    suf = Path(rel_path).suffix.lower()
+    hole_re = re.compile(r"\bsorry\b|\b(?:Admitted|admit)\s*\.|\boops\b|assume\s*\{\s*:axiom\s*\}")
+    bypass_re = re.compile(r"@\[[^\]]*\bimplemented_by\b|\bunsafe\s+(?:def|axiom|theorem|opaque)\b|\bnative_decide\b|\bsorryAx\b|\blcProof\b")
+    axiom_re = re.compile(r"^\s*(?:axiom|Axiom|Parameter|axiomatization)\s+[A-Za-z_]\w*")
+
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        code_line = raw_line
+        if suf in (".lean", ".tla"):
+            code_line = code_line.split("--", 1)[0]
+        elif suf == ".dfy":
+            code_line = code_line.split("//", 1)[0]
+        code_line = re.sub(r"/-.*?-/", "", code_line)
+        code_line = re.sub(r"\(\*.*?\*\)", "", code_line)
+        stripped = code_line.strip()
+        if not stripped:
+            continue
+
+        if hole_re.search(stripped):
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "proof",
+                "category": "UNPROVEN_HOLE",
+                "rule_id": "KPF-PROOF-UNPROVEN-HOLE",
+                "severity": "error",
+                "detail": stripped[:80],
+                "message": f"Unproven formal proof hole (sorry/Admitted/oops/assume) in {rel_path}:{line_no}",
+            })
+        if bypass_re.search(stripped):
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "proof",
+                "category": "KERNEL_BYPASS",
+                "rule_id": "KPF-PROOF-KERNEL-BYPASS",
+                "severity": "error",
+                "detail": stripped[:80],
+                "message": f"Formal proof trust-kernel bypass (implemented_by/unsafe/native_decide/sorryAx) in {rel_path}:{line_no}",
+            })
+        if axiom_re.match(stripped):
+            findings.append({
+                "file": rel_path,
+                "line": line_no,
+                "layer": "proof",
+                "category": "CUSTOM_AXIOM",
+                "rule_id": "KPF-PROOF-CUSTOM-AXIOM",
+                "severity": "warning",
+                "detail": stripped[:80],
+                "message": f"Custom unproven axiom or parameter declaration in {rel_path}:{line_no}; audit soundness assumptions",
+            })
 
     return findings
 
@@ -1499,8 +1619,10 @@ def audit_directory_diversity(
     line_findings: List[Dict[str, Any]] = []
     infra_findings: List[Dict[str, Any]] = []
     hygiene_findings: List[Dict[str, Any]] = []
+    proof_findings: List[Dict[str, Any]] = []
     scanned = 0
     infra_files_scanned = 0
+    proof_files_scanned = 0
     crypto_files = 0
     compiled_pats = {
         fam: [(label, re.compile(rx, re.IGNORECASE)) for label, rx in pats]
@@ -1541,6 +1663,13 @@ def audit_directory_diversity(
             fkind = _classify_file_kind(fp)
             if fkind == "infra":
                 infra_files_scanned += 1
+            elif fkind == "proof":
+                proof_files_scanned += 1
+                pf = scan_formal_proof_hygiene(text, rel)
+                if pf:
+                    for p_item in pf:
+                        p_item["fingerprint"] = compute_finding_fingerprint(p_item)
+                    proof_findings.extend(pf)
             bucket = doc_hits if fkind == "docs" else active_hits
 
             hyg = scan_text_unicode_hygiene(text, rel, fkind, allow_cjk=allow_cjk)
@@ -1647,6 +1776,14 @@ def audit_directory_diversity(
             "warning_count": hygiene_warnings,
             "allow_cjk": allow_cjk,
             "findings": hygiene_findings[:200],
+        },
+        "formal_proof_hygiene": {
+            "proof_files_scanned": proof_files_scanned,
+            "holes_count": sum(1 for item in proof_findings if item.get("rule_id") == "KPF-PROOF-UNPROVEN-HOLE"),
+            "kernel_bypasses_count": sum(1 for item in proof_findings if item.get("rule_id") == "KPF-PROOF-KERNEL-BYPASS"),
+            "custom_axioms_count": sum(1 for item in proof_findings if item.get("rule_id") == "KPF-PROOF-CUSTOM-AXIOM"),
+            "clean": len(proof_findings) == 0,
+            "findings": proof_findings[:200],
         },
         "provenance": audit_provenance_and_license_integrity(root),
         "claim_hygiene": (
@@ -2014,6 +2151,11 @@ def evaluate_migration_policy(
             blockers.append(f"INFRA_CRITICAL_PERIMETER({infra_critical})")
         policy_passed = (len(blockers) == 0) or ratchet_ok
     elif norm_mode == "ai-accelerated-2027":
+        infra_rids = {str(x.get("rule_id") or "") for x in (infra.get("findings") or [])}
+        probe_rids = {str(f.get("rule_id") or "") for p in tls_probes for f in (p.get("findings") or [])}
+        p256_triggered = any("ECDSA-P256-MAR2027" in rid for rid in (infra_rids | probe_rids))
+        if p256_triggered:
+            blockers.append("ECDSA_P256_CHROME_MAR2027_EXPOSURE")
         if classical_risk:
             blockers.append("CLASSICAL_EXPOSURE_BEFORE_2027_H1")
         if infra_critical > 0:
@@ -2044,8 +2186,8 @@ def evaluate_migration_policy(
         steps.append("Upgrade TLS configs to TLSv1.3 and enable hybrid PQC KEM groups (e.g. X25519MLKEM768).")
     if rule_ids & {"KPF-INFRA-SSH-LEGACY-RSA", "KPF-INFRA-SSH-CLASSICAL-KEX", "KPF-INFRA-SSH-WEAK-KEX", "KPF-INFRA-SSH-RSA-KEY", "KPF-INFRA-SSH-WEAK-KEY"}:
         steps.append("Replace ssh-rsa/ssh-dss SSH keys with Ed25519 + enable KexAlgorithms mlkem768x25519-sha256.")
-    if rule_ids & {"KPF-INFRA-X509-RSA", "KPF-INFRA-X509-RSA-WEAK", "KPF-INFRA-X509-SHA1", "KPF-INFRA-X509-CLASSICAL-ECC", "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL"}:
-        steps.append("Migrate X.509 / cert-manager certificates off SHA-1 / RSA-<2048 and stage PQC/hybrid certificate chains.")
+    if rule_ids & {"KPF-INFRA-X509-RSA", "KPF-INFRA-X509-RSA-WEAK", "KPF-INFRA-X509-SHA1", "KPF-INFRA-X509-CLASSICAL-ECC", "KPF-INFRA-X509-ECDSA-P256-MAR2027", "KPF-INFRA-CONFIG-ECDSA-P256-MAR2027", "KPF-INFRA-K8S-CERTMANAGER-CLASSICAL"}:
+        steps.append("Migrate X.509 / cert-manager certificates off ECDSA P-256 (Chrome March 15, 2027 CA distrust / Mozilla phase-out), SHA-1, and RSA-<2048 toward P-384/RSA-3072+ chains + X25519MLKEM768 and stage PQC certificates.")
     if lattice_mono:
         if norm_mode == "ai-accelerated-2027":
             steps.append("Accelerate orthogonal hash-based (SLH-DSA/XMSS/WOTS+) or code-based fallback to eliminate lattice monoculture alongside H1 2027 classical retirement.")
@@ -2144,14 +2286,19 @@ def evaluate_holistic_resilience_radar(
         agility_score -= 15.0
     agility_score = round(max(0.0, min(100.0, agility_score)), 1)
 
-    # 5. Code & Prompt Hygiene
+    # 5. Code & Prompt Hygiene (including Formal Proof Axiom/Kernel Hygiene)
     hyg_clean = bool(hygiene.get("clean", True))
     hyg_err = int(hygiene.get("error_count") or 0)
     hyg_warn = int(hygiene.get("warning_count") or 0)
-    if hyg_clean:
+    proof_hyg = report.get("formal_proof_hygiene") or {}
+    proof_holes = int(proof_hyg.get("holes_count") or 0)
+    proof_bypasses = int(proof_hyg.get("kernel_bypasses_count") or 0)
+    proof_axioms = int(proof_hyg.get("custom_axioms_count") or 0)
+    if hyg_clean and proof_holes == 0 and proof_bypasses == 0 and proof_axioms == 0:
         hygiene_score = 100.0
     else:
-        hygiene_score = round(max(0.0, 100.0 - 35.0 * hyg_err - 15.0 * hyg_warn), 1)
+        raw_hyg = 100.0 - 35.0 * hyg_err - 15.0 * hyg_warn - 30.0 * proof_holes - 30.0 * proof_bypasses - 10.0 * proof_axioms
+        hygiene_score = round(max(0.0, raw_hyg), 1)
 
     # 6. Defensive Sovereignty
     sov_score = 100.0
@@ -2207,8 +2354,12 @@ def evaluate_holistic_resilience_radar(
         tier0.append("Weak or legacy TLS/SSH/X.509 primitives found in infrastructure configuration.")
     if not hyg_clean and hyg_err > 0:
         tier0.append("CVE-2021-42574 BiDi override or critical Unicode hygiene artifact detected.")
-    if crit_probes > 0 or (probe_rule_ids & {"KPF-PROBE-TLS-LEGACY", "KPF-PROBE-CERT-SHA1", "KPF-PROBE-CERT-RSA-WEAK", "KPF-PROBE-CERT-EXPIRED"}):
+    if crit_probes > 0 or (probe_rule_ids & {"KPF-PROBE-TLS-LEGACY", "KPF-PROBE-CERT-SHA1", "KPF-PROBE-CERT-RSA-WEAK", "KPF-PROBE-CERT-EXPIRED", "KPF-PROBE-CERT-ECDSA-P256-MAR2027", "KPF-PROBE-CA-ECDSA-P256-MAR2027"}):
         tier0.append("Live TLS probe identified CRITICAL certificate or protocol exposure.")
+    if any("ECDSA-P256-MAR2027" in rid for rid in (rule_ids | probe_rule_ids)):
+        tier0.append("ECDSA P-256 (secp256r1) certificate/CA or config detected: exposed to Google Chrome March 15, 2027 CA distrust deadline and Mozilla P-256 phase-out.")
+    if proof_holes > 0 or proof_bypasses > 0:
+        tier0.append("Formal proof trust-kernel hole or bypass detected (sorry/Admitted/native_decide/implemented_by): compilation alone does not establish soundness.")
 
     tier1: List[str] = []
     if classical_risk:
@@ -2709,6 +2860,7 @@ def _analyze_tls_probe_result(
     cert_verified: bool,
     verify_error: str = "",
     error: str = "",
+    chain_ders: Optional[Sequence[bytes]] = None,
 ) -> Dict[str, Any]:
     """Analyze a captured TLS handshake & X.509 DER certificate purely in Python stdlib."""
     if error and not der_cert and not tls_version:
@@ -2724,6 +2876,9 @@ def _analyze_tls_probe_result(
             "cert_detail": "",
             "cert_rsa_bits": None,
             "cert_pqc_ready": False,
+            "chrome_mar2027_p256_exposed": False,
+            "chain_certs_inspected": 0,
+            "chain_p256_ca_detected": False,
             "days_until_expiry": None,
             "issuer_org": "",
             "edge_provider": "unreachable",
@@ -2744,6 +2899,23 @@ def _analyze_tls_probe_result(
     der_info = _walk_der_oids_and_rsa_bits(der_cert) if der_cert else {"oids": [], "rsa_bits": None}
     oids = der_info["oids"]
     rsa_bits = der_info["rsa_bits"]
+    leaf_p256 = ("1.2.840.10045.3.1.7" in oids)
+
+    norm_chain: List[bytes] = [
+        bytes(c) for c in (chain_ders or ()) if isinstance(c, (bytes, bytearray)) and len(c) >= 12
+    ]
+    chain_p256_ca = False
+    for idx_c, c_bytes in enumerate(norm_chain):
+        if idx_c == 0 and der_cert and c_bytes == der_cert:
+            continue
+        if der_cert and c_bytes == der_cert:
+            continue
+        ca_info = _walk_der_oids_and_rsa_bits(c_bytes)
+        if "1.2.840.10045.3.1.7" in (ca_info.get("oids") or []):
+            chain_p256_ca = True
+            break
+    chain_certs_inspected = max(len(norm_chain), 1 if der_cert else 0)
+    chrome_p256_exposed = bool(leaf_p256 or chain_p256_ca)
     matched = [_X509_OID_MAP[o] for o in oids if o in _X509_OID_MAP]
     alg_names = [m[0] for m in matched]
     labels = [m[2] for m in matched]
@@ -2809,12 +2981,32 @@ def _analyze_tls_probe_result(
             "category": "TLS_PROBE",
             "message": f"Live certificate on {host}:{port} uses weak {rsa_bits}-bit RSA modulus",
         })
+    elif leaf_p256:
+        findings.append({
+            "rule_id": "KPF-PROBE-CERT-ECDSA-P256-MAR2027",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": (
+                f"Live certificate on {host}:{port} uses ECDSA P-256 (secp256r1), targeted by "
+                f"Google Chrome March 15, 2027 CA distrust & Mozilla P-256 phase-out"
+            ),
+        })
     elif not pqc_labels and (has_rsa or ecc_labels):
         findings.append({
             "rule_id": "KPF-PROBE-CERT-CLASSICAL",
             "severity": "warning",
             "category": "TLS_PROBE",
             "message": f"Live leaf certificate on {host}:{port} uses classical {cert_detail} (Shor-exposed)",
+        })
+    if chain_p256_ca:
+        findings.append({
+            "rule_id": "KPF-PROBE-CA-ECDSA-P256-MAR2027",
+            "severity": "error",
+            "category": "TLS_PROBE",
+            "message": (
+                f"Intermediate or root CA certificate in TLS chain on {host}:{port} uses ECDSA P-256 "
+                f"(secp256r1), targeted by Google Chrome March 15, 2027 CA distrust & Mozilla phase-out"
+            ),
         })
     if pqc_labels:
         findings.append({
@@ -2851,6 +3043,9 @@ def _analyze_tls_probe_result(
         "cert_detail": cert_detail,
         "cert_rsa_bits": rsa_bits,
         "cert_pqc_ready": bool(pqc_labels),
+        "chrome_mar2027_p256_exposed": chrome_p256_exposed,
+        "chain_certs_inspected": chain_certs_inspected,
+        "chain_p256_ca_detected": chain_p256_ca,
         "cert_oids": labels,
         "days_until_expiry": days_left,
         "issuer_org": issuer_org,
@@ -2897,7 +3092,19 @@ def probe_tls_endpoint(target: str, timeout: float = 8.0) -> Dict[str, Any]:
             peer_cert_dict=None, headers_map=None, cert_verified=False, error="EMPTY_HOST",
         )
 
-    def _connect(verify: bool) -> Tuple[Optional[str], Optional[Tuple[Any, ...]], Optional[bytes], Optional[Dict[str, Any]], Dict[str, str]]:
+    def _cert_to_der(c_obj: Any) -> Optional[bytes]:
+        if isinstance(c_obj, (bytes, bytearray)):
+            return bytes(c_obj)
+        pb = getattr(c_obj, "public_bytes", None)
+        if callable(pb):
+            try:
+                raw = pb()
+                return bytes(raw) if isinstance(raw, (bytes, bytearray)) else None
+            except Exception:
+                return None
+        return None
+
+    def _connect(verify: bool) -> Tuple[Optional[str], Optional[Tuple[Any, ...]], Optional[bytes], Optional[Dict[str, Any]], Dict[str, str], List[bytes]]:
         ctx = ssl.create_default_context() if verify else ssl._create_unverified_context()
         with socket.create_connection((host, port), timeout=timeout) as raw_sock:
             with ctx.wrap_socket(raw_sock, server_hostname=host) as ssock:
@@ -2906,21 +3113,33 @@ def probe_tls_endpoint(target: str, timeout: float = 8.0) -> Dict[str, Any]:
                 der_c = ssock.getpeercert(binary_form=True)
                 p_dict = ssock.getpeercert(binary_form=False) if verify else None
                 hdrs = _read_http_head_headers(ssock, host)
-                return tls_v, ciph, der_c, p_dict, hdrs
+                chain_fn = getattr(ssock, "get_verified_chain", None) if verify else getattr(ssock, "get_unverified_chain", None)
+                chain_list: List[bytes] = []
+                if callable(chain_fn):
+                    try:
+                        for item in chain_fn() or ():
+                            b = _cert_to_der(item)
+                            if b:
+                                chain_list.append(b)
+                    except Exception:
+                        chain_list = []
+                if der_c and not chain_list:
+                    chain_list = [der_c]
+                return tls_v, ciph, der_c, p_dict, hdrs, chain_list
 
     try:
-        tls_v, ciph, der_c, p_dict, hdrs = _connect(verify=True)
+        tls_v, ciph, der_c, p_dict, hdrs, chain_list = _connect(verify=True)
         return _analyze_tls_probe_result(
             host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
-            peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=True,
+            peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=True, chain_ders=chain_list,
         )
     except ssl.SSLCertVerificationError as ver_exc:
         try:
-            tls_v, ciph, der_c, p_dict, hdrs = _connect(verify=False)
+            tls_v, ciph, der_c, p_dict, hdrs, chain_list = _connect(verify=False)
             return _analyze_tls_probe_result(
                 host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
                 peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=False,
-                verify_error=str(ver_exc),
+                verify_error=str(ver_exc), chain_ders=chain_list,
             )
         except Exception as exc2:
             return _analyze_tls_probe_result(
@@ -3769,6 +3988,42 @@ def run_self_test() -> Dict[str, Any]:
         and hybrid_verify(kp["public_key"], msg1, bad_upper_hex)["valid"] is False
     )
 
+    p256_pem = _build_selftest_pem_cert("1.2.840.10045.2.1", "1.2.840.10045.3.1.7")
+    p384_pem = _build_selftest_pem_cert("1.2.840.10045.2.1", "1.3.132.0.34")
+    p256_findings = inspect_pem_certificates(p256_pem, "ca_p256.pem")
+    p384_findings = inspect_pem_certificates(p384_pem, "ca_p384.pem")
+    rsa_leaf_der = base64.b64decode(_build_selftest_pem_cert("1.2.840.113549.1.1.11", "1.2.840.113549.1.1.1", rsa_bits=2048).split("\n", 1)[1].rsplit("\n-----END", 1)[0])
+    p256_ca_der = base64.b64decode(p256_pem.split("\n", 1)[1].rsplit("\n-----END", 1)[0])
+    probe_ca_p256 = _analyze_tls_probe_result(
+        "p256-ca.example.com", 443,
+        tls_version="TLSv1.3",
+        cipher_tuple=("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256),
+        der_cert=rsa_leaf_der,
+        peer_cert_dict={"notAfter": "Dec 31 23:59:59 2030 GMT", "issuer": ((("organizationName", "Demo CA"),),)},
+        headers_map={},
+        cert_verified=True,
+        chain_ders=[rsa_leaf_der, p256_ca_der],
+    )
+    ecdsa_p256_mar2027_ok = (
+        any(f["rule_id"] == "KPF-INFRA-X509-ECDSA-P256-MAR2027" and f["severity"] == "error" for f in p256_findings)
+        and any(f["rule_id"] == "KPF-INFRA-X509-CLASSICAL-ECC" and f["severity"] == "warning" for f in p384_findings)
+        and not any(f["rule_id"] == "KPF-INFRA-X509-ECDSA-P256-MAR2027" for f in p384_findings)
+        and probe_ca_p256["chrome_mar2027_p256_exposed"] is True
+        and probe_ca_p256["chain_p256_ca_detected"] is True
+        and probe_ca_p256["risk_level"] == "CRITICAL"
+        and any(f["rule_id"] == "KPF-PROBE-CA-ECDSA-P256-MAR2027" for f in probe_ca_p256["findings"])
+    )
+
+    bad_lean = "-- sorry native_decide comment ignored\ntheorem t : True := by sorry\naxiom bad_ax : False\ndef f := native_decide\n"
+    clean_lean = "-- theorem verified cleanly\ntheorem ok_t : True := trivial\n"
+    bad_pf = scan_formal_proof_hygiene(bad_lean, "bad.lean")
+    clean_pf = scan_formal_proof_hygiene(clean_lean, "clean.lean")
+    bad_pf_rules = {x["rule_id"] for x in bad_pf}
+    formal_proof_hygiene_ok = (
+        {"KPF-PROOF-UNPROVEN-HOLE", "KPF-PROOF-CUSTOM-AXIOM", "KPF-PROOF-KERNEL-BYPASS"} <= bad_pf_rules
+        and len(clean_pf) == 0
+    )
+
     passed = (
         shake_kat_ok
         and ver_ok["valid"] is True
@@ -3782,6 +4037,8 @@ def run_self_test() -> Dict[str, Any]:
         and ver_bad_wots["wots_merkle_valid"] is False
         and ver_bad_wots["mlwe_valid"] is True
         and defensive_hardening_ok
+        and ecdsa_p256_mar2027_ok
+        and formal_proof_hygiene_ok
         and hygiene_ok
         and infra_perimeter_ok
         and tls_probe_analyzer_ok
@@ -3812,6 +4069,8 @@ def run_self_test() -> Dict[str, Any]:
         "tamper_lattice_rejected": not ver_bad_lattice["valid"],
         "tamper_wots_rejected": not ver_bad_wots["valid"],
         "defensive_hardening_ok": defensive_hardening_ok,
+        "ecdsa_p256_mar2027_ok": ecdsa_p256_mar2027_ok,
+        "formal_proof_hygiene_ok": formal_proof_hygiene_ok,
         "hygiene_detector_ok": hygiene_ok,
         "infra_perimeter_ok": infra_perimeter_ok,
         "tls_probe_analyzer_ok": tls_probe_analyzer_ok,
