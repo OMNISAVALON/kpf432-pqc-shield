@@ -1,6 +1,6 @@
 # Security Policy (`KPF-432 Multi-Basis PQC Shield`)
 
-**Supported Releases:** `1.5.x` (`Stratum I — Open Bridge`, `Apache-2.0` + `NOTICE`)  
+**Supported Releases:** `1.5.x` / `1.6.x` (`Stratum I — Open Bridge`, `Apache-2.0` + `NOTICE`)  
 **Security Contact & Private Disclosure:** [GitHub Security Advisories](https://github.com/OMNISAVALON/kpf432-pqc-shield/security/advisories) (or GitHub Issues for non-sensitive bugs)
 
 ---
