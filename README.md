@@ -1,5 +1,11 @@
 # KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.6.0`)
 
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/omnisavalon/kpf432-pqc-shield) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954059.svg)](https://doi.org/10.5281/zenodo.24954059) [![PyPI](https://img.shields.io/pypi/v/kpf432-shield)](https://pypi.org/project/kpf432-shield/)
+
+> **Deadline Alert:** Google Chrome distrusts legacy `ECDSA P-256` CA chains starting **March 15, 2027** — audit repositories, X.509 certificates, live TLS endpoints, and formal proofs in one zero-dependency command (`pip install kpf432-shield`).
+>
+> **Try & Order:** [Live Browser Verifier (WASM32)](https://omnisavalon-kpf432-pqc-site.static.hf.space/) • **Team Continuity `€49`** ([Polar](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) / [Creem](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle)) • **48h Express PQC/TLS/NIS2 Audit `€199`** ([Polar](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) / [Creem](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7))
+
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
