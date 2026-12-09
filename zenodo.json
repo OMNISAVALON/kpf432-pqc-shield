@@ -1,0 +1,47 @@
+{
+  "title": "KPF-432: Zero-Dependency Post-Quantum Cryptography, ECDSA P-256 Deadline, & Formal Proof Trust-Kernel Audit Engine (v1.6.0)",
+  "upload_type": "software",
+  "publication_date": "2026-12-07",
+  "version": "1.6.0",
+  "license": "apache-2.0",
+  "creators": [
+    {
+      "name": "Dietochevskyi, Ihor",
+      "affiliation": "OMNISAVALON (Prague, Czech Republic)"
+    }
+  ],
+  "description": "Zero-dependency post-quantum cryptography and formal trust-kernel hygiene auditor implementing WOTS+ Merkle (AGLS-432-Phi) and Module-LWE hybrid verification, 8-axis Holistic Ecosystem Governance Radar, 3-stratum evolutionary licensing, Google Chrome March 15 2027 and Mozilla ECDSA P-256 chain deadline policy evaluation, and bounded zero-trust DER/OID/PEM/MCP/Lean/Coq/Isabelle static scanners.",
+  "access_right": "open",
+  "keywords": [
+    "post-quantum cryptography",
+    "KPF-432",
+    "WOTS+",
+    "Module-LWE",
+    "ECDSA P-256",
+    "OMNISAVALON",
+    "AVALON.OS",
+    "Apache-2.0"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/OMNISAVALON/kpf432-pqc-shield/releases/tag/v1.6.0",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://pypi.org/project/kpf432-shield/1.6.0/",
+      "relation": "isIdenticalTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://gitlab.com/omnisavalon/kpf432-pqc-shield/-/tags/v1.6.0",
+      "relation": "isIdenticalTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://doi.org/10.5281/zenodo.24628193",
+      "relation": "references",
+      "resource_type": "software"
+    }
+  ]
+}
