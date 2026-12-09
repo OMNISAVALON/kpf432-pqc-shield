@@ -1,0 +1,6 @@
+# KPF-432 Hardened OpenSSH PQC Perimeter Template
+# Requires OpenSSH >= 9.9 (mlkem768x25519-sha256) / >= 9.0 (sntrup761x25519)
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com
+PubkeyAcceptedAlgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com
+PasswordAuthentication no
