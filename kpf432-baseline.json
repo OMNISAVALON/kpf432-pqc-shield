@@ -1,0 +1,35 @@
+{
+  "schema": "kpf432-ratchet-baseline-v1",
+  "version": "1.6.0",
+  "target": "kpf432-pqc-shield",
+  "diversity_score": 100.0,
+  "posture": "HYBRID_TRANSITION_PARTIAL",
+  "fingerprints": [
+    "890c67638acb97c591214265fed5513b",
+    "ba0df4f0043fd4da25d7673a4dc079f1",
+    "ef6111a9a94fb4a78578a5367438f2c2"
+  ],
+  "entries": [
+    {
+      "fingerprint": "ef6111a9a94fb4a78578a5367438f2c2",
+      "file": "examples/hardened_pqc_perimeter/sshd_config",
+      "rule_id": "KPF-CLASSICAL_ASYMMETRIC-ED25519",
+      "algorithm": "ED25519",
+      "detail": ""
+    },
+    {
+      "fingerprint": "ba0df4f0043fd4da25d7673a4dc079f1",
+      "file": "pyproject.toml",
+      "rule_id": "KPF-CLASSICAL_ASYMMETRIC-ECDSA",
+      "algorithm": "ECDSA",
+      "detail": ""
+    },
+    {
+      "fingerprint": "890c67638acb97c591214265fed5513b",
+      "file": "zenodo.json",
+      "rule_id": "KPF-CLASSICAL_ASYMMETRIC-ECDSA",
+      "algorithm": "ECDSA",
+      "detail": ""
+    }
+  ]
+}
