@@ -5,6 +5,7 @@ authors:
   - family-names: "Dietochevskyi"
     given-names: "Ihor"
 version: "1.6.0"
+doi: "10.5281/zenodo.24954059"
 date-released: "2026-12-07"
 url: "https://github.com/OMNISAVALON/kpf432-pqc-shield"
 license: "Apache-2.0"
