@@ -1,0 +1,23 @@
+{
+  "success": true,
+  "dry_run": false,
+  "already_published": false,
+  "provider": "zenodo",
+  "bundle": "kpf432-pqc-shield",
+  "version": "1.6.0",
+  "deposition_id": 24954059,
+  "doi": "10.5281/zenodo.24954059",
+  "conceptdoi": "10.5281/zenodo.24954058",
+  "record_url": "https://zenodo.org/record/24954059",
+  "doi_url": "https://doi.org/10.5281/zenodo.24954059",
+  "badge_url": "https://zenodo.org/badge/doi/10.5281%2Fzenodo.24954059.svg",
+  "files_uploaded": [
+    "OMNISAVALON-KPF432-PQC-Shield-v1.6.0.zip",
+    "README.md",
+    "CITATION.cff",
+    "SECURITY.md",
+    "LICENSING_CONTINUUM.md"
+  ],
+  "published_utc": "2026-12-07T21:20:28.557359+00:00",
+  "elapsed_ms": 4339.3189
+}
