@@ -4,7 +4,7 @@
 
 > **Deadline Alert:** Google Chrome distrusts legacy `ECDSA P-256` CA chains starting **March 15, 2027** — audit repositories, X.509 certificates, live TLS endpoints, and formal proofs in one zero-dependency command (`pip install kpf432-shield`).
 >
-> **Try & Order:** [Live Browser Verifier (WASM32)](https://omnisavalon-kpf432-pqc-site.static.hf.space/) • **Team Continuity `€49`** ([Polar](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) / [Creem](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle)) • **48h Express PQC/TLS/NIS2 Audit `€199`** ([Polar](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) / [Creem](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7))
+> **Try & Order:** [Live Browser Verifier (WASM32)](https://omnisavalon-kpf432-pqc-site.static.hf.space/) • **Team Shield `€149`** ([Polar](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) / [Creem](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle)) • **Enterprise `€490`** • **48h Express PQC/TLS/NIS2 Audit `€790`** ([Polar](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) / [Creem](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7))
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
@@ -101,9 +101,10 @@ KPF-432 uses a non-conflicting **3-Stratum Evolutionary License Continuum** (see
 
 | Tier | Stratum & Scope | Price |
 | :--- | :--- | :---: |
-| **Stratum I — Open Bridge (`Apache-2.0`)** | Full `v1.x` CLI, 8-Axis Holistic Radar, `--audit-claim`, CBOM/SARIF, MCP Server & WASM32 verifier (attribution via `NOTICE`) | **Free (`€0`)** |
-| **Stratum II — Team Priority Continuity** | Priority CI/CD onboarding, pre-built compliance templates & Stratum II commercial continuity license (`Dual-Shield`) | [**`€49` Polar.sh**](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [**Creem.io**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
-| **Stratum II — Enterprise Shield Pack** | Organization-wide Stratum II fleet rights, custom policy packs & priority security advisory SLA (`Dual-Shield`) | [**`€99` Polar.sh**](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY) • [**Creem.io**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
-| **Stratum II — Express PQC, TLS/SSH & CBOM Audit (NIS2 Ready)** | Hands-on 48h repository + X.509/TLS/SSH/K8s perimeter audit (CycloneDX 1.6 CBOM, SARIF 2.1.0, `--baseline` ratchet JSON & migration plan) | [**`€199` Polar.sh**](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [**Creem.io**](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) |
+| **Stratum I — Open Bridge (`Apache-2.0`)** | Full `v1.x` CLI, 8-Axis Holistic Radar, `--audit-claim`, CBOM/SARIF, MCP Server & WASM32 verifier (attribution via `NOTICE`) | **Free (`€0` forever)** |
+| **Stratum II-A — Team Priority Shield** | Up to 15 repositories / CI pipelines, priority CI/CD onboarding, compliance templates & Stratum II commercial continuity (`Dual-Shield`) | [**`€149` Polar.sh**](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [**Creem.io**](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle) |
+| **Stratum II-B — Enterprise Organization Shield** | Unlimited organization repos, custom NIS2 / Chrome-2027 / CNSA-2.0 policy packs & priority advisory SLA (`Dual-Shield`) | [**`€490` Polar.sh**](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY) • [**Creem.io**](https://www.creem.io/product/prod_7JPr4qr8WgvcO2CdEN6MMI) |
+| **Stratum II-C — 48h Express PQC, Chrome Mar 2027 & NIS2 Audit** | Hands-on senior-engineer 48h repository + X.509/TLS/SSH/WireGuard/K8s perimeter audit (CycloneDX 1.6 CBOM, SARIF 2.1.0, `--baseline` ratchet JSON & roadmap) | [**`€790` Polar.sh**](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [**Creem.io**](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) |
+| **Stratum II-D — Sovereign Multi-Cluster Retainer** | Multi-cluster bank, fintech & regulated NIS2 engagements | **`€1,950` scoped** |
 
 Interactive browser WASM32 verifier: `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — see [`LICENSE.md`](LICENSE.md), [`NOTICE`](NOTICE), and [`LICENSING_CONTINUUM.md`](LICENSING_CONTINUUM.md).
