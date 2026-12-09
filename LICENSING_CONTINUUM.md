@@ -29,4 +29,4 @@ Engineering and cryptography evolve across different adoption horizons. To elimi
 
 - All Stratum I redistributions and derivative works must preserve [`NOTICE`](NOTICE) intact under Apache License 2.0 Section 4(d).
 - Canonical timestamped prior art is anchored across GitHub (`OMNISAVALON/kpf432-pqc-shield`), GitLab (`OMNISAVALON/kpf432-pqc-shield`), PyPI (`kpf432-shield`), and Hugging Face (`OMNISAVALON/kpf432-pqc-site`).
-- Commercial continuity tiers and express audit services are described in [`README.md`](README.md).
+- Commercial continuity tiers (`Team €149`, `Enterprise €490`, `48h Express Audit €790`, `Sovereign Multi-Cluster €1,950`) and open-bridge details are described in [`README.md`](README.md).
