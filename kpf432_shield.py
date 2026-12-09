@@ -1170,6 +1170,21 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
     if "CERTIFICATE" in text:
         findings.extend(inspect_pem_certificates(text, rel_path))
 
+    _INFRA_DIRECTIVE_EXTS = {
+        ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd",
+        ".yml", ".yaml", ".conf", ".cfg", ".ini", ".tf", ".hcl", ".toml",
+    }
+    _rel_p = Path(rel_path)
+    _is_infra_surface = (
+        file_kind in {"infra", "manifest"}
+        or _rel_p.suffix.lower() in _INFRA_DIRECTIVE_EXTS
+        or _rel_p.name in {
+            "nginx.conf", "sshd_config", "ssh_config", "authorized_keys",
+            "Dockerfile", "Makefile", "Jenkinsfile", "Vagrantfile",
+        }
+        or _rel_p.name.startswith("Dockerfile.")
+    )
+
     lines = text.splitlines()
     in_k8s_privkey_block = False
     k8s_privkey_indent = 0
@@ -1197,6 +1212,9 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                 "detail": "PEM_PRIVATE_KEY",
                 "message": f"Committed PEM private key header detected in {rel_path}:{line_no}",
             })
+            continue
+
+        if not _is_infra_surface:
             continue
 
         if stripped.startswith("#"):
@@ -2213,7 +2231,7 @@ def evaluate_holistic_resilience_radar(
     report: Dict[str, Any],
     ratchet: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Compute 6-axis Holistic Resilience Radar, weak-link Harmonic Index, and rebalance directives."""
+    """Compute 8-axis Holistic Resilience Radar, weak-link Harmonic Index, and rebalance directives."""
     infra = report.get("infrastructure") or {}
     hygiene = report.get("hygiene") or {}
     mig = report.get("migration") or {}
@@ -2391,13 +2409,13 @@ def evaluate_holistic_resilience_radar(
     }
     directives: List[Dict[str, Any]] = []
     for axis_name, axis_val in sorted_axes:
-        if axis_val < 85.0:
-            prio = "P0" if axis_val < 40.0 else ("P1" if axis_val < 70.0 else "P2")
+        if axis_val < 100.0:
+            prio = "P0" if axis_val < 70.0 else ("P1" if axis_val < 85.0 else "P2")
             directives.append({
                 "axis": axis_name,
                 "priority": prio,
                 "current_score": axis_val,
-                "target_score": 85.0,
+                "target_score": 100.0,
                 "agent_action": action_map[axis_name],
                 "guardrail": "DEFENSIVE_HARDENING_ONLY",
             })
@@ -2407,7 +2425,7 @@ def evaluate_holistic_resilience_radar(
             "priority": "P2",
             "current_score": sorted_axes[0][1],
             "target_score": 100.0,
-            "agent_action": "All 8 holistic axes are >= 85; keep --policy ai-accelerated-2027 and --baseline active in CI.",
+            "agent_action": "All 8 holistic axes are at 100.0/100; keep --policy ai-accelerated-2027 and --baseline active in CI.",
             "guardrail": "DEFENSIVE_HARDENING_ONLY",
         })
 
