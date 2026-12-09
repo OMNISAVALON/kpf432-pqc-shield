@@ -27,8 +27,8 @@ pip install kpf432-shield
 kpf432-shield --probe-file benchmarks/targets_100_eu_dec2026.txt --policy ai-accelerated-2027 --report-html eu-100-audit.html
 ```
 
-**Need a full repository + CI/CD + X.509/SSH/Kubernetes + CycloneDX 1.6 CBOM NIS2/Chrome-2027 audit in 48 hours (`€199`)?**  
-[Order 48h Express Audit (Polar.sh)](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [Order via Creem.io](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) • [Team Continuity €49](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET)
+**Need a full repository + CI/CD + X.509/SSH/Kubernetes + CycloneDX 1.6 CBOM NIS2/Chrome-2027 audit in 48 hours (`€790`)?**  
+[Order 48h Express Audit €790 (Polar.sh)](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) • [Order via Creem.io](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7) • [Team Shield €149](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) • [Enterprise Shield €490](https://buy.polar.sh/polar_cl_KiMfZlY08hU1e02FaTKBTMyTw74g9RTWQT82Z37UKpY)
 
 ---
 
