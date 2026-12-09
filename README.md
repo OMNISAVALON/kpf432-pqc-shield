@@ -10,7 +10,7 @@
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
 - **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md) • [SECURITY](SECURITY.md))
-- **Dec 2026 Live Study:** [40-Endpoint Public TLS & PQC Readiness Benchmark](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md) (`40/40` probed with `kpf432-shield --probe-file`)
+- **Dec 9, 2026 Live Study:** [100-Domain EU, Czech & Global Chrome Mar 15, 2027 Study](benchmarks/DEC_2026_100_DOMAIN_EU_CHROME_MAR2027_STUDY.md) (`40/100` P-256 exposed, `0/100` PQC leaf, `5` TLSv1.2-only) • [40-Endpoint Baseline Study](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md)
 
 ---
 
