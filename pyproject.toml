@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpf432-shield"
-version = "1.6.0"
-description = "Zero-dependency PQC algorithm diversity auditor, Google Chrome Mar 15 2027 ECDSA P-256 CA distrust & live TLS chain probe, Formal Proof Axiom/Kernel Hygiene Gate (.lean/.v/.thy/.dfy/.tla), 8-Axis Holistic Resilience Radar, Claim Hygiene (--audit-claim), Executive HTML report & 6-tool MCP server, tiered crypto-agility ratchet, and dual-orthogonal SHAKE256 signer."
+version = "1.7.0"
+description = "Zero-dependency PQC algorithm diversity & Web3 Sui/Zcash PQC auditor, Chrome Mar 15 2027 ECDSA P-256 CA distrust & CUORE longitudinal TLS probe drift (--diff-probes), Formal Proof & Boundary-Invariant Hygiene, 8-Axis Holistic Radar, Executive HTML report & 8-tool MCP server, and dual-orthogonal SHAKE256 signer."
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
