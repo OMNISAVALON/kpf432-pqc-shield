@@ -1,4 +1,4 @@
-# KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Radar, TLS Probe & MCP (`v1.6.0`)
+# KPF-432 Multi-Basis PQC Shield, Web3 PQC Audit, CUORE Drift & MCP (`v1.7.0`)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/omnisavalon/kpf432-pqc-shield) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954059.svg)](https://doi.org/10.5281/zenodo.24954059) [![PyPI](https://img.shields.io/pypi/v/kpf432-shield)](https://pypi.org/project/kpf432-shield/)
 
@@ -14,7 +14,7 @@
 
 ---
 
-## What KPF-432 Does (`v1.6.0`)
+## What KPF-432 Does (`v1.7.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -24,13 +24,16 @@
    - **Pure-Python ASN.1 DER X.509 PEM Parser:** Decodes certificate OIDs (`RSA` with exact modulus bit length e.g. `RSA-1024`/`RSA-2048`, `sha1WithRSAEncryption`, `ECDSA`, `Ed25519`, plus NIST `ML-DSA` & `SLH-DSA`) directly from DER bytes.
    - **OpenSSH Wire Key Parser:** Extracts exact RSA bit lengths from `ssh-rsa`, `ssh-dss`, `ecdsa-*`, and `ssh-ed25519` public keys in `authorized_keys`, `known_hosts`, and `.pub` files.
    - **TLS / SSH / WireGuard / OpenSSL / K8s & Chrome Mar 15 2027 ECDSA P-256 Hardening:** Flags `ECDSA P-256` (`secp256r1` / `prime256v1`) certificates, OpenSSL/Nginx parameters, and `cert-manager` `ECDSA size: 256` specs targeted by **Google Chrome's March 15, 2027 CA distrust** & **Mozilla P-256 phase-out** (`KPF-INFRA-X509-ECDSA-P256-MAR2027`, `KPF-INFRA-CONFIG-ECDSA-P256-MAR2027`), alongside `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5`, WireGuard peers missing `PresharedKey`, and committed PEM private-key blocks.
-3. **Live TLS Endpoint & CA Chain Probe (`--probe host:443` & `--probe-file`):**
+3. **Live TLS Endpoint, CA Chain Probe & CUORE Longitudinal Drift (`--probe` & `--diff-probes`):**
    - Inspects live TLS handshakes and full verified/unverified CA chains over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: flags leaf & CA `ECDSA P-256` chains (`KPF-PROBE-CERT-ECDSA-P256-MAR2027`, `KPF-PROBE-CA-ECDSA-P256-MAR2027`, `chrome_mar2027_p256_exposed`), reports TLS protocol, cipher, RSA/ECC/PQC details, expiry, and CDN vs self-hosted origin TLS.
-4. **8-Axis Holistic Resilience Radar, Provenance & Claim Hygiene (`--audit-claim`), Executive HTML Report (`--report-html`) & Built-in MCP Server (`--mcp`):**
+   - Compares longitudinal probe snapshots (`--diff-probes T0.json T1.json`, `kpf432_diff_probes` MCP tool) with CUORE low-noise precision to catch silent `TLS 1.3 -> 1.2` downgrades, `<= 14d` expiry danger windows, and Chrome P-256 regressions.
+4. **Web3 / Blockchain Dual-Basis PQC Surface Audit (`--web3-audit <dir>`, `kpf432_audit_web3_pqc`):**
+   - Audits Move, Solidity, Rust, Go, and TypeScript codebases for classical signers (`secp256k1`, `k256`, `ecrecover`, `ed25519-dalek`, `schnorrkel`) and quantum-vulnerable pairing ZK curves (`BN254`, `BLS12-381`, `Jubjub`, `Sapling`) vs dual-orthogonal **Sui/Zcash** PQC readiness (`ML-DSA-65` + `SLH-DSA`/`Bonsai` + `X25519MLKEM1024` + `Plonky3`/`FRI`).
+5. **8-Axis Holistic Resilience Radar, Provenance & Boundary Claim Hygiene (`--audit-claim`), Executive HTML (`--report-html`) & 8-Tool MCP Server (`--mcp`):**
    - Evaluates any repository and live TLS perimeter across **8 orthogonal axes** (`mathematical_foundation`, `live_perimeter`, `inventory_visibility`, `crypto_agility`, `code_and_prompt_hygiene`, `defensive_sovereignty`, `provenance_and_license_integrity`, `information_and_claim_hygiene`), computes a weak-link **Harmonic Resilience Index** (`skew_penalty`), classifies gaps into **H1 2027 Urgency Buckets** (`TIER_0_IMMEDIATE_CRITICAL`, `TIER_1_PRE_2027_H1`, `TIER_2_MULTI_BASIS_ORTHOGONAL`), and generates strictly defensive `rebalance_directives`.
-   - Audits authorship attribution, `Apache-2.0` / manifest alignment (`KPF-PROV-LICENSE-MISMATCH`), and scores technical claims or news releases (`kpf432-shield --audit-claim "..."`) for primary-source anchors (NIST FIPS, RFC, CVE, reproducible flags) vs unverified hype.
+   - Audits authorship attribution, `Apache-2.0` / manifest alignment (`KPF-PROV-LICENSE-MISMATCH`), and scores technical claims or AI-derived mathematical proofs (`kpf432-shield --audit-claim "..."`) for primary-source anchors, boundary/limiting-case checks (`arXiv`, `Zenodo`, independent audit), and unverified hype (`KPF-CLAIM-UNBOUNDED-AI-DERIVATION`).
    - Generates a zero-dependency, print-ready HTML/PDF audit deliverable (`--report-html audit.html`) with an embedded **8-axis octagon Kintsugi SVG radar**, sealed with `SHAKE256`.
-   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with 6 native tools so any AI agent can invoke `kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, `kpf432_rebalance_plan`, and `kpf432_verify_claim_hygiene`.
+   - Exposes a stdlib JSON-RPC 2.0 MCP server (`kpf432-shield --mcp`) with **8 native tools** (`kpf432_audit_repo`, `kpf432_probe_tls`, `kpf432_check_hygiene`, `kpf432_check_ratchet`, `kpf432_rebalance_plan`, `kpf432_verify_claim_hygiene`, `kpf432_audit_web3_pqc`, `kpf432_diff_probes`).
 5. **Tiered Crypto-Agility Gates (`observe` -> `hybrid` -> `enforce` | `ai-accelerated-2027`) & Ratchet Baseline:**
    - Adopt PQC progressively without breaking legacy production builds: start in `--mode observe`, record a repo snapshot via `--write-baseline`, block new classical/infra regressions in PRs with `--baseline` (exit code `5`, SARIF `baselineState: new`), transition via `--mode hybrid`, target the H1 2027 critical transition window via `--policy ai-accelerated-2027`, and lock in full multi-basis readiness with `--mode enforce`.
 6. **Deterministic Unicode / BiDi Hygiene Gate (`--fail-on-hygiene`) & Formal Proof Trust-Kernel Hygiene:**
