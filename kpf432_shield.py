@@ -2664,6 +2664,58 @@ def evaluate_holistic_resilience_radar(
             "guardrail": "DEFENSIVE_HARDENING_ONLY",
         })
 
+    # Parallel Diffusion-AR holistic convergence roadmap across all axes < 100.0 simultaneously
+    lagging_axes = [name for name, val in sorted_axes if val < 100.0]
+    if not lagging_axes:
+        parallel_diffusion_roadmap = {
+            "mode": "HARMONIC_EQUILIBRIUM",
+            "waves_needed": 0,
+            "sequential_steps_replaced": 0,
+            "parallel_speedup_factor": 1.0,
+            "initial_harmonic_index": harmonic_resilience_index,
+            "projected_harmonic_index": 100.0,
+            "waves": [],
+        }
+    else:
+        inv_phi = 0.6180339887498949
+        phi_val = 1.618033988749895
+        wave_alphas = (inv_phi, 0.85, 1.0)
+        sim_axes = dict(axes)
+        wave_entries: List[Dict[str, Any]] = []
+        for wave_idx, alpha in enumerate(wave_alphas, start=1):
+            updated_now: List[str] = []
+            for axis_name in lagging_axes:
+                cur_val = sim_axes[axis_name]
+                if cur_val < 100.0:
+                    updated_now.append(axis_name)
+                    if alpha >= 1.0:
+                        sim_axes[axis_name] = 100.0
+                    else:
+                        gap = 100.0 - cur_val
+                        boost = gap * alpha * (1.0 + 0.08 * (gap / 100.0) * phi_val)
+                        sim_axes[axis_name] = round(min(99.5, cur_val + boost), 1)
+            sim_vals = list(sim_axes.values())
+            sim_h_raw = float(len(sim_vals)) / sum(1.0 / max(v, 5.0) for v in sim_vals)
+            sim_spread = round(max(sim_vals) - min(sim_vals), 2)
+            sim_penalty = round(max(0.0, (sim_spread - 25.0) * 0.25), 2)
+            sim_h = round(max(0.0, min(100.0, sim_h_raw - sim_penalty)), 2)
+            wave_entries.append({
+                "wave": wave_idx,
+                "phase": "AR_BOUNDARY_VERIFICATION_LOCK" if wave_idx == 3 else ("JOINT_COHERENCE_CONTRACT" if wave_idx == 2 else "PARALLEL_MASK_BURST_PHI"),
+                "axes_updated": updated_now,
+                "projected_harmonic_index": sim_h,
+                "projected_spread": sim_spread,
+            })
+        parallel_diffusion_roadmap = {
+            "mode": "HYBRID_PARALLEL_CONVERGENCE",
+            "waves_needed": 3,
+            "sequential_steps_replaced": len(lagging_axes),
+            "parallel_speedup_factor": round(max(1.0, len(lagging_axes) / 3.0), 2),
+            "initial_harmonic_index": harmonic_resilience_index,
+            "projected_harmonic_index": 100.0,
+            "waves": wave_entries,
+        }
+
     return {
         "axes": axes,
         "arithmetic_mean": arithmetic_mean,
@@ -2678,6 +2730,7 @@ def evaluate_holistic_resilience_radar(
             "TIER_2_MULTI_BASIS_ORTHOGONAL": tier2,
         },
         "rebalance_directives": directives,
+        "parallel_diffusion_roadmap": parallel_diffusion_roadmap,
         "defensive_guardrail": "DEFENSIVE_HARDENING_ONLY",
     }
 
