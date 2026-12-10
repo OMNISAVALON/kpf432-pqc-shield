@@ -51,7 +51,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -714,7 +714,8 @@ _KNOWN_STRAY_UI_TOKENS = frozenset({"\u6536\u8d77", "\u5c55\u5f00", "\u590d\u523
 _CRYPTO_FAMILIES = {
     "CLASSICAL_ASYMMETRIC": (
         ("RSA", r"\bRSA(?:-\d{3,4}|_PKCS1|_PSS|_OAEP)?\b|node-rsa"),
-        ("ECDSA", r"\bECDSA\b|\bsecp(?:256k1|256r1|384r1)\b"),
+        ("ECDSA", r"\bECDSA\b|\bsecp(?:256k1|256r1|384r1)\b|\bk256\b|\becrecover\b|\bschnorrkel\b"),
+        ("PAIRING_ZK_CLASSICAL", r"\b(?:BN254|alt_bn128|BLS12[-_]?381|Jubjub|Groth16|Sapling)\b"),
         ("ECDH", r"\bECDHE?\b"),
         ("ED25519", r"\bEd25519\b|ed25519-dalek"),
         ("X25519", r"\bX25519\b"),
@@ -737,6 +738,8 @@ _CRYPTO_FAMILIES = {
         ("XMSS", r"\bXMSS(?:MT)?\b"),
         ("LMS_HSS", r"\bLMS-?SHA\b|\bHSS-LMS\b"),
         ("MERKLE_SIG", r"\bMERKLE[_-]?(?:SIG|VERIFY|TREE)\b|\bMerkle\s+Tree\b"),
+        ("BONSAI_PQC", r"\bBonsai\b(?=.*(?:PQC|quantum|signature|Zcash|SPHINCS|hash))"),
+        ("HASH_ZK_STARK", r"\b(?:Plonky3|Starky|WHIR|FRI[-_ ]STARK|Winterfell)\b"),
     ),
     "CODE_OR_UNSTRUCTURED_PQC": (
         ("MCELIECE", r"\b(?:Classic\s+)?McEliece\b"),
@@ -760,6 +763,7 @@ _CYCLONEDX_PRIMITIVE_MAP = {
     "ED25519": "signature",
     "X25519": "key-agree",
     "JWT_CLASSICAL": "signature",
+    "PAIRING_ZK_CLASSICAL": "other",
     "GOST_ASYMMETRIC": "signature",
     "MODULE_LWE": "signature",
     "ML_KEM": "kem",
@@ -774,6 +778,8 @@ _CYCLONEDX_PRIMITIVE_MAP = {
     "XMSS": "signature",
     "LMS_HSS": "signature",
     "MERKLE_SIG": "signature",
+    "BONSAI_PQC": "signature",
+    "HASH_ZK_STARK": "other",
     "MCELIECE": "kem",
     "HQC": "kem",
     "BIKE": "kem",
@@ -1291,7 +1297,7 @@ def scan_infrastructure_file(text: str, rel_path: str, file_kind: str) -> List[D
                 })
 
         if re.search(r"\b(?:ssl_ecdh_curve|Groups|ssl-default-bind-curves)\b", stripped, re.I):
-            if re.search(r"X25519MLKEM768|SecP\d+r1MLKEM768|X25519Kyber768", stripped, re.I):
+            if re.search(r"X25519MLKEM(?:768|1024)|SecP\d+r1MLKEM(?:768|1024)|X25519Kyber768", stripped, re.I):
                 algo_hit = "ML_KEM" if "MLKEM" in stripped.upper() else "KYBER"
                 findings.append({
                     "file": rel_path, "line": line_no, "layer": "infra",
@@ -1983,6 +1989,27 @@ def evaluate_claim_and_news_hygiene(text: str, source_label: str = "inline") -> 
         score += 10.0
         anchors.append("EXPLICIT_SCOPE_OR_CAVEAT")
 
+    has_boundary_check = bool(re.search(
+        r"\b(arXiv:\s*\d{4}\.\d+|Zenodo|limiting\s+case|boundary\s+condition|independent\s+audit|ablation|rebuttal|peer\s+review)\b",
+        raw,
+        re.IGNORECASE,
+    ))
+    if has_boundary_check:
+        score += 8.0
+        anchors.append("BOUNDARY_OR_LIMITING_CASE_ANCHOR")
+
+    has_unbounded_ai_claim = bool(re.search(
+        r"\b(?:AI\s+discovered|autonomous\s+proof\s+solved|millions\s+of\s+tokens\s+proved)\b",
+        raw,
+        re.IGNORECASE,
+    )) and not has_boundary_check and not has_scope
+    if has_unbounded_ai_claim:
+        score -= 20.0
+        hype_flags.append({
+            "rule_id": "KPF-CLAIM-UNBOUNDED-AI-DERIVATION",
+            "message": "AI derivation/proof claim lacks limiting-case verification, independent audit, or explicit boundary conditions.",
+        })
+
     if re.search(
         r"\b(100%\s*unhackable|unbreakable\s+forever|impossible\s+to\s+hack|breaks\s+all\s+encryption\s+overnight|end\s+of\s+the\s+internet|quantum\s+apocalypse|military[-\s]grade\s+encryption)\b",
         raw,
@@ -2027,6 +2054,214 @@ def evaluate_claim_and_news_hygiene(text: str, source_label: str = "inline") -> 
             "Verify exact affected versions, protocol handshakes, and reproducible commands (--probe / --audit).",
             "Distinguish research capability announcements from immediate production exploitability.",
         ],
+    }
+
+
+def audit_web3_pqc_surface(root_dir: Union[str, Path]) -> Dict[str, Any]:
+    """
+    Audit Web3 / blockchain nodes, Move/Solidity/Rust/Go/TS codebases for classical signer
+    and pairing-curve quantum exposure vs Sui/Zcash dual-orthogonal PQC readiness.
+    """
+    root = Path(root_dir).resolve()
+    web3_suffixes = {".rs", ".move", ".sol", ".go", ".ts", ".js", ".py", ".toml", ".yaml", ".yml", ".json"}
+    signer_re = re.compile(r"\b(secp256k1|k256|ecrecover|ed25519-dalek|Ed25519|schnorrkel)\b", re.IGNORECASE)
+    pairing_re = re.compile(r"\b(BN254|alt_bn128|BLS12[-_]?381|Jubjub|Groth16|Sapling)\b", re.IGNORECASE)
+    pqc_re = re.compile(
+        r"\b(ML[-_]?DSA(?:[-_][A-Za-z0-9_]+|[-_]?\d+)?|SLH[-_]?DSA(?:[-_][A-Za-z0-9_]+)?|SPHINCS\+?|"
+        r"X25519[-_]?MLKEM(?:768|1024)|SecP\d+r1MLKEM(?:768|1024)|Plonky3|Winterfell|WHIR)\b"
+        r"|\bBonsai\b(?=.*(?:PQC|quantum|signature|Zcash|SPHINCS|hash))",
+        re.IGNORECASE,
+    )
+
+    scanned = 0
+    findings: List[Dict[str, Any]] = []
+    classical_hits = 0
+    pairing_hits = 0
+    lattice_pqc_hits = 0
+    hash_pqc_hits = 0
+    transport_pqc_hits = 0
+
+    for cur_root, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _IGNORE_DIRS and not d.startswith("."))
+        for fname in sorted(filenames):
+            if scanned >= 800:
+                break
+            fp = Path(cur_root) / fname
+            if fp.suffix.lower() not in web3_suffixes:
+                continue
+            try:
+                if fp.stat().st_size > 512_000:
+                    continue
+                text = fp.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            scanned += 1
+            rel = str(fp.relative_to(root)).replace("\\", "/")
+
+            # Strip self-matching auditor definitions if scanning auditor itself
+            low_f = fp.name.lower()
+            if low_f == "kpf432_shield.py" or "baseline" in low_f or low_f.endswith((".sarif", ".cbom.json")):
+                continue
+
+            for line_no, ln in enumerate(text.splitlines(), start=1):
+                st = ln.strip()
+                if not st or st.startswith(("#", "//")):
+                    continue
+                for m_sig in signer_re.finditer(st):
+                    classical_hits += 1
+                    findings.append({
+                        "file": rel, "line": line_no, "layer": "web3",
+                        "rule_id": "KPF-WEB3-CLASSICAL-SIGNER-EXPOSED", "severity": "warning",
+                        "algorithm": m_sig.group(1),
+                        "message": f"Classical Web3 signer primitive ({m_sig.group(1)}) requires hybrid ML-DSA/SLH-DSA migration path ({rel}:{line_no})",
+                    })
+                for m_pair in pairing_re.finditer(st):
+                    pairing_hits += 1
+                    findings.append({
+                        "file": rel, "line": line_no, "layer": "web3",
+                        "rule_id": "KPF-WEB3-PAIRING-ZK-EXPOSED", "severity": "error",
+                        "algorithm": m_pair.group(1),
+                        "message": f"Pairing/elliptic ZK curve ({m_pair.group(1)}) is vulnerable to Shor-class quantum discrete-log attacks; plan hash/STARK transition ({rel}:{line_no})",
+                    })
+                for m_pqc in pqc_re.finditer(st):
+                    tok = m_pqc.group(0)
+                    up = tok.upper()
+                    if "ML-DSA" in up or "ML_DSA" in up or "MLDSA" in up:
+                        lattice_pqc_hits += 1
+                    elif "MLKEM" in up:
+                        transport_pqc_hits += 1
+                    else:
+                        hash_pqc_hits += 1
+                    findings.append({
+                        "file": rel, "line": line_no, "layer": "web3",
+                        "rule_id": "KPF-WEB3-PQC-HYBRID-READY", "severity": "note",
+                        "algorithm": tok,
+                        "message": f"Web3 post-quantum readiness primitive ({tok}) detected ({rel}:{line_no})",
+                    })
+
+    if classical_hits == 0 and pairing_hits == 0 and lattice_pqc_hits == 0 and hash_pqc_hits == 0 and transport_pqc_hits == 0:
+        posture = "NO_WEB3_SURFACE"
+        score = 100.0
+    elif (lattice_pqc_hits > 0 and hash_pqc_hits > 0) and classical_hits == 0 and pairing_hits == 0:
+        posture = "WEB3_PQC_HYBRID_READY"
+        score = 100.0
+    elif (lattice_pqc_hits > 0 or hash_pqc_hits > 0) and (classical_hits > 0 or pairing_hits > 0):
+        posture = "WEB3_HYBRID_TRANSITION_PARTIAL"
+        score = 72.0 if hash_pqc_hits > 0 else 58.0
+    elif lattice_pqc_hits > 0 and hash_pqc_hits == 0:
+        posture = "WEB3_LATTICE_ONLY_NO_HASH_BACKUP"
+        score = 62.0
+    else:
+        posture = "WEB3_CLASSICAL_AND_PAIRING_EXPOSED"
+        score = 22.0 if pairing_hits > 0 else 32.0
+
+    return {
+        "auditor": f"KPF-432 Web3 PQC Audit (v{VERSION})",
+        "target": str(root),
+        "files_scanned": scanned,
+        "web3_posture": posture,
+        "web3_readiness_score": score,
+        "summary_counts": {
+            "classical_signers": classical_hits,
+            "pairing_zk_curves": pairing_hits,
+            "lattice_pqc_signatures": lattice_pqc_hits,
+            "hash_pqc_or_stark": hash_pqc_hits,
+            "hybrid_p2p_kem": transport_pqc_hits,
+        },
+        "sui_zcash_benchmark_alignment": {
+            "lattice_primary_ml_dsa_65": lattice_pqc_hits > 0,
+            "hash_backup_slh_dsa_or_bonsai": hash_pqc_hits > 0,
+            "hybrid_node_transport_mlkem": transport_pqc_hits > 0,
+            "pairing_zk_retired": pairing_hits == 0,
+        },
+        "findings": findings[:150],
+    }
+
+
+def compare_probe_snapshots(
+    prev_probes: Sequence[Dict[str, Any]],
+    curr_probes: Sequence[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    CUORE-style low-noise longitudinal probe drift analyzer: compares two --probe JSON
+    snapshots (T0 vs T1) to catch silent TLS downgrades, expiry drops, or P-256 regressions.
+    """
+    def _key(item: Dict[str, Any]) -> str:
+        if item.get("target"):
+            return str(item["target"]).strip().lower()
+        return f"{item.get('host', '')}:{item.get('port', 443)}".strip().lower()
+
+    prev_map = {_key(p): p for p in (prev_probes or []) if isinstance(p, dict)}
+    curr_map = {_key(p): p for p in (curr_probes or []) if isinstance(p, dict)}
+
+    events: List[Dict[str, Any]] = []
+    regressions = 0
+    upgrades = 0
+
+    for ep in sorted(set(prev_map.keys()) | set(curr_map.keys())):
+        p0 = prev_map.get(ep)
+        p1 = curr_map.get(ep)
+        if p0 is None or p1 is None:
+            continue
+
+        tls0 = str(p0.get("tls_version") or "")
+        tls1 = str(p1.get("tls_version") or "")
+        if "1.3" in tls0 and tls1 and "1.3" not in tls1:
+            regressions += 1
+            events.append({
+                "endpoint": ep, "rule_id": "KPF-DRIFT-TLS-DOWNGRADE", "severity": "error",
+                "detail": f"{tls0} -> {tls1}",
+                "message": f"Longitudinal TLS protocol downgrade on {ep}: {tls0} -> {tls1}.",
+            })
+        elif tls0 and "1.3" not in tls0 and "1.3" in tls1:
+            upgrades += 1
+            events.append({
+                "endpoint": ep, "rule_id": "KPF-DRIFT-TLS-UPGRADE", "severity": "note",
+                "detail": f"{tls0} -> {tls1}",
+                "message": f"Positive TLS upgrade detected on {ep}: {tls0} -> {tls1}.",
+            })
+
+        p256_0 = bool(p0.get("chrome_mar2027_p256_exposed"))
+        p256_1 = bool(p1.get("chrome_mar2027_p256_exposed"))
+        if not p256_0 and p256_1:
+            regressions += 1
+            events.append({
+                "endpoint": ep, "rule_id": "KPF-DRIFT-P256-REGRESSION", "severity": "error",
+                "detail": "chrome_mar2027_p256_exposed: False -> True",
+                "message": f"Chrome Mar 15 2027 ECDSA P-256 regression detected on {ep}.",
+            })
+        elif p256_0 and not p256_1:
+            upgrades += 1
+            events.append({
+                "endpoint": ep, "rule_id": "KPF-DRIFT-PQC-UPGRADE", "severity": "note",
+                "detail": "chrome_mar2027_p256_exposed: True -> False",
+                "message": f"Chrome Mar 2027 P-256 exposure cleared on {ep}.",
+            })
+
+        d0 = p0.get("cert_days_remaining")
+        d1 = p1.get("cert_days_remaining")
+        if isinstance(d1, (int, float)) and d1 <= 14 and (not isinstance(d0, (int, float)) or d1 < d0 or d0 > 14):
+            regressions += 1
+            events.append({
+                "endpoint": ep, "rule_id": "KPF-DRIFT-CERT-EXPIRY-CRITICAL", "severity": "error",
+                "detail": f"cert_days_remaining: {d0} -> {d1}",
+                "message": f"Certificate expiry entered <= 14d danger zone on {ep} ({d1}d left).",
+            })
+
+    if regressions > 0:
+        snr_status = "SILENT_REGRESSION_DETECTED"
+    elif upgrades > 0:
+        snr_status = "POSITIVE_PQC_EVOLUTION"
+    else:
+        snr_status = "CRYSTAL_STABLE"
+
+    return {
+        "auditor": f"KPF-432 CUORE Longitudinal Drift (v{VERSION})",
+        "compared_endpoints": len(set(prev_map.keys()) & set(curr_map.keys())),
+        "regressions_count": regressions,
+        "upgrades_count": upgrades,
+        "drift_snr_status": snr_status,
+        "events": events,
     }
 
 
@@ -3526,7 +3761,7 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "kpf432_verify_claim_hygiene",
-        "description": "Audit a security news item, vendor claim, or technical article for Signal vs Unverified Hype (checks NIST FIPS, RFCs, CVE IDs, concrete crypto parameters, reproducible commands, scope caveats, and sensationalist FUD flags).",
+        "description": "Audit a security news item, vendor claim, or technical article for Signal vs Unverified Hype (checks NIST FIPS, RFCs, CVE IDs, concrete crypto parameters, reproducible commands, scope caveats, boundary invariants, and sensationalist FUD flags).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -3534,6 +3769,29 @@ _MCP_TOOLS: List[Dict[str, Any]] = [
                 "source_label": {"type": "string", "default": "mcp-input"},
             },
             "required": ["text"],
+        },
+    },
+    {
+        "name": "kpf432_audit_web3_pqc",
+        "description": "Audit a Web3/blockchain/DeFi repository for classical secp256k1/ed25519 and pairing ZK curve (BN254/BLS12-381/Sapling) exposure vs dual-basis ML-DSA-65 + SLH-DSA/Bonsai + X25519MLKEM1024 PQC readiness.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Directory path of Web3/blockchain/crypto codebase"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "kpf432_diff_probes",
+        "description": "Compare two longitudinal TLS probe snapshots (T0 vs T1) with CUORE low-noise drift precision to detect silent TLS downgrades, expiry drops <= 14d, Chrome Mar 2027 P-256 regressions, or positive PQC upgrades.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prev_probes": {"type": "array", "description": "Baseline T0 list of probe result objects"},
+                "curr_probes": {"type": "array", "description": "Current T1 list of probe result objects"},
+            },
+            "required": ["prev_probes", "curr_probes"],
         },
     },
 ]
@@ -3606,6 +3864,15 @@ def _mcp_dispatch_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         txt = str(arguments.get("text") or "")
         lbl = str(arguments.get("source_label") or "mcp-input")
         return evaluate_claim_and_news_hygiene(txt, source_label=lbl)
+    if name == "kpf432_audit_web3_pqc":
+        target = str(arguments.get("path") or "").strip()
+        if not target:
+            raise ValueError("Missing required 'path'")
+        return audit_web3_pqc_surface(target)
+    if name == "kpf432_diff_probes":
+        p0 = arguments.get("prev_probes") or []
+        p1 = arguments.get("curr_probes") or []
+        return compare_probe_snapshots(p0, p1)
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
@@ -3883,6 +4150,41 @@ def run_self_test() -> Dict[str, Any]:
             "jsonrpc": "2.0", "id": 5, "method": "tools/call",
             "params": {"name": "kpf432_verify_claim_hygiene", "arguments": {"text": "NIST FIPS 203 ML-KEM and X25519MLKEM768 with --probe host:443 (caveat: passive handshake only).", "source_label": "self-test"}},
         })
+        w3_dir = tp / "web3_test"
+        w3_dir.mkdir()
+        (w3_dir / "signer.rs").write_text("use k256::ecdsa; use sapling::Spend; type Curve = BN254;\n", encoding="utf-8")
+        (w3_dir / "pqc_ready.rs").write_text("use ml_dsa_65::Keypair; use slh_dsa_sha2_128s::Sig; const KEM: &str = \"X25519MLKEM1024\"; type Proof = Plonky3;\n", encoding="utf-8")
+        w3_res = audit_web3_pqc_surface(w3_dir)
+        mcp_w3 = handle_mcp_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+            "params": {"name": "kpf432_audit_web3_pqc", "arguments": {"path": str(w3_dir)}},
+        })
+        drift_res = compare_probe_snapshots(
+            [{"target": "node.example:443", "tls_version": "TLSv1.3", "chrome_mar2027_p256_exposed": False, "cert_days_remaining": 60}],
+            [{"target": "node.example:443", "tls_version": "TLSv1.2", "chrome_mar2027_p256_exposed": True, "cert_days_remaining": 2}],
+        )
+        mcp_drift = handle_mcp_jsonrpc_message({
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {
+                "name": "kpf432_diff_probes",
+                "arguments": {
+                    "prev_probes": [{"target": "a:443", "tls_version": "TLSv1.2", "chrome_mar2027_p256_exposed": True}],
+                    "curr_probes": [{"target": "a:443", "tls_version": "TLSv1.3", "chrome_mar2027_p256_exposed": False}],
+                },
+            },
+        })
+        web3_pqc_ok = (
+            w3_res["summary_counts"]["classical_signers"] >= 1
+            and w3_res["summary_counts"]["pairing_zk_curves"] >= 1
+            and w3_res["summary_counts"]["lattice_pqc_signatures"] >= 1
+            and w3_res["summary_counts"]["hybrid_p2p_kem"] >= 1
+            and isinstance(mcp_w3, dict)
+        )
+        cuore_drift_ok = (
+            drift_res["regressions_count"] == 3
+            and drift_res["drift_snr_status"] == "SILENT_REGRESSION_DETECTED"
+            and mcp_drift["result"]["structuredContent"]["drift_snr_status"] == "POSITIVE_PQC_EVOLUTION"
+        )
         mig_2027 = evaluate_migration_policy(rep, mode="ai-accelerated-2027", ratchet=rat_unchanged)
         hol_radar = rep2["holistic_radar"]
         radar_svg_check = render_holistic_radar_svg(hol_radar)
@@ -3939,7 +4241,7 @@ def run_self_test() -> Dict[str, Any]:
         )
         mcp_server_ok = (
             isinstance(mcp_init, dict) and mcp_init["result"]["serverInfo"]["version"] == VERSION
-            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 6
+            and isinstance(mcp_tools, dict) and len(mcp_tools["result"]["tools"]) == 8
             and isinstance(mcp_hyg, dict) and not mcp_hyg["result"]["structuredContent"]["clean"]
             and isinstance(mcp_reb, dict) and len(mcp_reb["result"]["structuredContent"]["rebalance_directives"]) >= 1
             and isinstance(mcp_claim, dict) and mcp_claim["result"]["structuredContent"]["verdict"] == "VERIFIABLE_ENGINEERING_SIGNAL"
@@ -4068,6 +4370,8 @@ def run_self_test() -> Dict[str, Any]:
         and tiered_policy_ok
         and sarif_ok
         and cbom_ok
+        and web3_pqc_ok
+        and cuore_drift_ok
         and lic_free["tier"] == "OPEN_SOURCE_CORE"
         and lic_team["tier"] == "TEAM_COMMERCIAL"
         and lic_ent["tier"] == "ENTERPRISE_SHIELD"
@@ -4100,6 +4404,8 @@ def run_self_test() -> Dict[str, Any]:
         "tiered_policy_ok": tiered_policy_ok,
         "sarif_v21_ok": sarif_ok,
         "cyclonedx_cbom_v16_ok": cbom_ok,
+        "web3_pqc_ok": web3_pqc_ok,
+        "cuore_drift_ok": cuore_drift_ok,
     }
 
 
@@ -4139,11 +4445,35 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--probe-timeout", type=float, default=8.0, help="TLS probe timeout in seconds")
     parser.add_argument("--report-html", default="", help="Optional self-contained Executive HTML/PDF audit report output path")
     parser.add_argument("--audit-claim", default="", help="Evaluate a security news item, claim string, or .txt/.md file path for Signal vs Hype hygiene")
+    parser.add_argument("--web3-audit", default="", help="Audit a Web3/blockchain/crypto codebase for classical signer/pairing curve exposure vs Sui/Zcash PQC readiness")
+    parser.add_argument("--diff-probes", nargs=2, default=[], metavar=("PREV_JSON", "CURR_JSON"), help="Compare two longitudinal TLS probe JSON snapshots for silent downgrades, expiry drops, or PQC upgrades")
     parser.add_argument("--mcp", action="store_true", help="Run built-in stdlib MCP JSON-RPC 2.0 server over stdio")
     args = parser.parse_args(argv)
 
     if args.mcp:
         return run_mcp_stdio_server()
+
+    if args.web3_audit:
+        w3_report = audit_web3_pqc_surface(args.web3_audit)
+        raw_w3 = json.dumps(w3_report, ensure_ascii=False, indent=2)
+        if args.out:
+            _atomic_write_text(Path(args.out), raw_w3)
+        else:
+            print(raw_w3)
+        return 0 if w3_report["web3_posture"] != "WEB3_CLASSICAL_AND_PAIRING_EXPOSED" else 4
+
+    if args.diff_probes:
+        p0_doc = json.loads(Path(args.diff_probes[0]).read_text(encoding="utf-8"))
+        p1_doc = json.loads(Path(args.diff_probes[1]).read_text(encoding="utf-8"))
+        p0_list = p0_doc.get("tls_probes") if isinstance(p0_doc, dict) else p0_doc
+        p1_list = p1_doc.get("tls_probes") if isinstance(p1_doc, dict) else p1_doc
+        d_rep = compare_probe_snapshots(p0_list or [], p1_list or [])
+        raw_d = json.dumps(d_rep, ensure_ascii=False, indent=2)
+        if args.out:
+            _atomic_write_text(Path(args.out), raw_d)
+        else:
+            print(raw_d)
+        return 0 if d_rep["regressions_count"] == 0 else 5
 
     if args.audit_claim:
         claim_p = Path(args.audit_claim)
