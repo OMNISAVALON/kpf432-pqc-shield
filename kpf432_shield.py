@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.6.0)
+KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.8.0)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
@@ -51,7 +51,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -2501,7 +2501,7 @@ def evaluate_holistic_resilience_radar(
     crit_probes = sum(1 for p in probes if str(p.get("risk_level") or "").upper() == "CRITICAL")
     mod_probes = sum(1 for p in probes if str(p.get("risk_level") or "").upper() == "MODERATE")
     perim_score = 75.0 if (infra_files_scanned > 0 or len(probes) > 0) else 60.0
-    if infra.get("hybrid_pqc_kex_detected"):
+    if infra.get("hybrid_pqc_kex_detected") or any(p.get("hybrid_pqc_kex_negotiated") for p in probes):
         perim_score += 15.0
     if infra.get("pqc_certificates_detected") or any(p.get("cert_pqc_ready") for p in probes):
         perim_score += 10.0
@@ -3154,6 +3154,179 @@ def _extract_issuer_org(peer_cert_dict: Optional[Dict[str, Any]]) -> str:
     return ""
 
 
+_TLS13_HYBRID_PQC_GROUPS: Dict[int, str] = {
+    0x11EC: "X25519MLKEM768",
+    0x11EB: "SecP256r1MLKEM768",
+    0x11ED: "SecP384r1MLKEM1024",
+    0x6399: "X25519Kyber768Draft00",
+}
+_TLS13_ALL_KEX_GROUP_NAMES: Dict[int, str] = {
+    **_TLS13_HYBRID_PQC_GROUPS,
+    0x001D: "X25519",
+    0x0017: "secp256r1",
+    0x0018: "secp384r1",
+    0x001E: "X448",
+}
+
+
+def _parse_tls13_server_hello_group(data: bytes) -> Dict[str, Any]:
+    """Parse an RFC 8446 ServerHello / HelloRetryRequest record and extract selected key_share group."""
+    if len(data) < 44 or data[0] != 22 or data[5] != 2:
+        return {"probed": False, "hrr": False, "group_hex": None, "pqc_kex_group": None, "hybrid_pqc_kex_negotiated": False}
+    srv_random = data[11:43]
+    hrr_magic = bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c")
+    is_hrr = (srv_random == hrr_magic)
+    pos = 43
+    if pos >= len(data):
+        return {"probed": False, "hrr": is_hrr, "group_hex": None, "pqc_kex_group": None, "hybrid_pqc_kex_negotiated": False}
+    sid_len = data[pos]
+    pos += 1 + sid_len
+    if pos + 5 > len(data):
+        return {"probed": True, "hrr": is_hrr, "group_hex": None, "pqc_kex_group": None, "hybrid_pqc_kex_negotiated": False}
+    pos += 3  # cipher_suite (2) + compression (1)
+    ext_len = struct.unpack("!H", data[pos:pos + 2])[0]
+    pos += 2
+    end = min(len(data), pos + ext_len)
+    chosen_group: Optional[int] = None
+    while pos + 4 <= end:
+        et, el = struct.unpack("!HH", data[pos:pos + 4])
+        pos += 4
+        if pos + el > end:
+            break
+        ed = data[pos:pos + el]
+        pos += el
+        if et == 0x0033 and len(ed) >= 2:
+            chosen_group = struct.unpack("!H", ed[:2])[0]
+    group_name = _TLS13_ALL_KEX_GROUP_NAMES.get(chosen_group, hex(chosen_group)) if chosen_group is not None else None
+    is_hybrid = bool(chosen_group in _TLS13_HYBRID_PQC_GROUPS)
+    return {
+        "probed": True,
+        "hrr": is_hrr,
+        "group_hex": hex(chosen_group) if chosen_group is not None else None,
+        "pqc_kex_group": group_name,
+        "hybrid_pqc_kex_negotiated": is_hybrid,
+    }
+
+
+def _probe_tls13_pqc_kex(host: str, port: int = 443, timeout: float = 4.0) -> Dict[str, Any]:
+    """Wire-level RFC 8446 TLS 1.3 hybrid PQC key-exchange prober independent of local OpenSSL."""
+    empty = {"probed": False, "hrr": False, "group_hex": None, "pqc_kex_group": None, "hybrid_pqc_kex_negotiated": False}
+    try:
+        sni = host.encode("ascii", errors="ignore")
+        ext_sni = struct.pack("!HHHBH", 0x0000, len(sni) + 5, len(sni) + 3, 0, len(sni)) + sni
+        ext_ver = struct.pack("!HHBH", 0x002B, 3, 2, 0x0304)
+        groups = (0x11EC, 0x11EB, 0x11ED, 0x6399, 0x001D, 0x0017)
+        g_bytes = b"".join(struct.pack("!H", g) for g in groups)
+        ext_grp = struct.pack("!HHH", 0x000A, len(g_bytes) + 2, len(g_bytes)) + g_bytes
+        sig_algs = (0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601)
+        sa_bytes = b"".join(struct.pack("!H", s) for s in sig_algs)
+        ext_sa = struct.pack("!HHH", 0x000D, len(sa_bytes) + 2, len(sa_bytes)) + sa_bytes
+        # Empty key_share list triggers RFC 8446 Sec 4.1.4 HelloRetryRequest naming server's preferred group
+        ext_ks = struct.pack("!HHH", 0x0033, 2, 0)
+        exts = ext_sni + ext_ver + ext_grp + ext_sa + ext_ks
+        ciphers = struct.pack("!HHHH", 6, 0x1302, 0x1301, 0x1303)
+        body = (
+            struct.pack("!H", 0x0303)
+            + (b"\x42" * 32)
+            + b"\x20"
+            + (b"\x11" * 32)
+            + ciphers
+            + b"\x01\x00"
+            + struct.pack("!H", len(exts))
+            + exts
+        )
+        hs = b"\x01" + len(body).to_bytes(3, "big") + body
+        rec = struct.pack("!BHH", 22, 0x0301, len(hs)) + hs
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(rec)
+            data = sock.recv(4096)
+        return _parse_tls13_server_hello_group(data)
+    except Exception:
+        return empty
+
+
+def _fetch_tls12_cert_chain(host: str, port: int = 443, timeout: float = 4.0) -> List[bytes]:
+    """Extract full X.509 DER certificate chain via fast wire-level TLS 1.2 handshake (Python <3.13 fallback)."""
+    try:
+        sni = host.encode("ascii", errors="ignore")
+        ext_sni = struct.pack("!HHHBH", 0x0000, len(sni) + 5, len(sni) + 3, 0, len(sni)) + sni
+        groups = (0x001D, 0x0017, 0x0018, 0x0019)
+        g_b = b"".join(struct.pack("!H", g) for g in groups)
+        ext_grp = struct.pack("!HHH", 0x000A, len(g_b) + 2, len(g_b)) + g_b
+        ext_ecpf = struct.pack("!HHBB", 0x000B, 2, 1, 0)
+        sa = (0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0601)
+        sa_b = b"".join(struct.pack("!H", s) for s in sa)
+        ext_sa = struct.pack("!HHH", 0x000D, len(sa_b) + 2, len(sa_b)) + sa_b
+        exts = ext_sni + ext_grp + ext_ecpf + ext_sa
+        ciphers = (0xC02F, 0xC030, 0xC02B, 0xC02C, 0xCCA8, 0xCCA9, 0x009C, 0x009D)
+        c_b = struct.pack("!H", len(ciphers) * 2) + b"".join(struct.pack("!H", c) for c in ciphers)
+        body = (
+            struct.pack("!H", 0x0303)
+            + (b"\x33" * 32)
+            + b"\x00"
+            + c_b
+            + b"\x01\x00"
+            + struct.pack("!H", len(exts))
+            + exts
+        )
+        hs = b"\x01" + len(body).to_bytes(3, "big") + body
+        rec = struct.pack("!BHH", 22, 0x0301, len(hs)) + hs
+        buf = b""
+        certs: List[bytes] = []
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(rec)
+            for _ in range(16):
+                chunk = sock.recv(8192)
+                if not chunk:
+                    break
+                buf += chunk
+                hs_stream = b""
+                pos = 0
+                while pos + 5 <= len(buf):
+                    rtype, _rver, rlen = struct.unpack("!BHH", buf[pos:pos + 5])
+                    pos += 5
+                    if pos + rlen > len(buf):
+                        break
+                    if rtype == 22:
+                        hs_stream += buf[pos:pos + rlen]
+                    pos += rlen
+                hpos = 0
+                found_done = False
+                while hpos + 4 <= len(hs_stream):
+                    htype = hs_stream[hpos]
+                    hlen = int.from_bytes(hs_stream[hpos + 1:hpos + 4], "big")
+                    hpos += 4
+                    if hpos + hlen > len(hs_stream):
+                        break
+                    hbody = hs_stream[hpos:hpos + hlen]
+                    hpos += hlen
+                    if htype == 11 and len(hbody) >= 3:
+                        total_len = int.from_bytes(hbody[:3], "big")
+                        cpos = 3
+                        cend = min(len(hbody), 3 + total_len)
+                        parsed: List[bytes] = []
+                        while cpos + 3 <= cend:
+                            clen = int.from_bytes(hbody[cpos:cpos + 3], "big")
+                            cpos += 3
+                            if cpos + clen <= cend:
+                                parsed.append(hbody[cpos:cpos + clen])
+                            cpos += clen
+                        if parsed:
+                            certs = parsed
+                            found_done = True
+                            break
+                    elif htype == 14:
+                        found_done = True
+                        break
+                if found_done or len(buf) > 32768:
+                    break
+        return certs
+    except Exception:
+        return []
+
+
 def _analyze_tls_probe_result(
     host: str,
     port: int,
@@ -3167,8 +3340,12 @@ def _analyze_tls_probe_result(
     verify_error: str = "",
     error: str = "",
     chain_ders: Optional[Sequence[bytes]] = None,
+    pqc_kex_info: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Analyze a captured TLS handshake & X.509 DER certificate purely in Python stdlib."""
+    kex_meta = pqc_kex_info if isinstance(pqc_kex_info, dict) else {}
+    pqc_kex_group = kex_meta.get("pqc_kex_group")
+    hybrid_pqc_kex_negotiated = bool(kex_meta.get("hybrid_pqc_kex_negotiated"))
     if error and not der_cert and not tls_version:
         return {
             "host": host,
@@ -3182,9 +3359,12 @@ def _analyze_tls_probe_result(
             "cert_detail": "",
             "cert_rsa_bits": None,
             "cert_pqc_ready": False,
+            "leaf_p256_detected": False,
             "chrome_mar2027_p256_exposed": False,
             "chain_certs_inspected": 0,
             "chain_p256_ca_detected": False,
+            "pqc_kex_group": None,
+            "hybrid_pqc_kex_negotiated": False,
             "days_until_expiry": None,
             "issuer_org": "",
             "edge_provider": "unreachable",
@@ -3221,7 +3401,8 @@ def _analyze_tls_probe_result(
             chain_p256_ca = True
             break
     chain_certs_inspected = max(len(norm_chain), 1 if der_cert else 0)
-    chrome_p256_exposed = bool(leaf_p256 or chain_p256_ca)
+    # Google Chrome March 15, 2027 P-256 distrust applies strictly to CA certs in chain, not subscriber leaves
+    chrome_p256_exposed = bool(chain_p256_ca)
     matched = [_X509_OID_MAP[o] for o in oids if o in _X509_OID_MAP]
     alg_names = [m[0] for m in matched]
     labels = [m[2] for m in matched]
@@ -3287,22 +3468,27 @@ def _analyze_tls_probe_result(
             "category": "TLS_PROBE",
             "message": f"Live certificate on {host}:{port} uses weak {rsa_bits}-bit RSA modulus",
         })
-    elif leaf_p256:
-        findings.append({
-            "rule_id": "KPF-PROBE-CERT-ECDSA-P256-MAR2027",
-            "severity": "error",
-            "category": "TLS_PROBE",
-            "message": (
-                f"Live certificate on {host}:{port} uses ECDSA P-256 (secp256r1), targeted by "
-                f"Google Chrome March 15, 2027 CA distrust & Mozilla P-256 phase-out"
-            ),
-        })
     elif not pqc_labels and (has_rsa or ecc_labels):
+        leaf_sev = "note" if hybrid_pqc_kex_negotiated else "warning"
         findings.append({
             "rule_id": "KPF-PROBE-CERT-CLASSICAL",
-            "severity": "warning",
+            "severity": leaf_sev,
             "category": "TLS_PROBE",
             "message": f"Live leaf certificate on {host}:{port} uses classical {cert_detail} (Shor-exposed)",
+        })
+    if hybrid_pqc_kex_negotiated and pqc_kex_group:
+        findings.append({
+            "rule_id": "KPF-PROBE-PQC-KEX-ACTIVE",
+            "severity": "note",
+            "category": "TLS_PROBE",
+            "message": f"{host}:{port} negotiates hybrid post-quantum key exchange ({pqc_kex_group})",
+        })
+    elif tls_version == "TLSv1.3" and kex_meta.get("probed") and not hybrid_pqc_kex_negotiated:
+        findings.append({
+            "rule_id": "KPF-PROBE-PQC-KEX-MISSING",
+            "severity": "warning",
+            "category": "TLS_PROBE",
+            "message": f"{host}:{port} supports TLSv1.3 ({pqc_kex_group or 'classical'}) without hybrid ML-KEM key exchange",
         })
     if chain_p256_ca:
         findings.append({
@@ -3349,9 +3535,12 @@ def _analyze_tls_probe_result(
         "cert_detail": cert_detail,
         "cert_rsa_bits": rsa_bits,
         "cert_pqc_ready": bool(pqc_labels),
+        "leaf_p256_detected": bool(leaf_p256),
         "chrome_mar2027_p256_exposed": chrome_p256_exposed,
         "chain_certs_inspected": chain_certs_inspected,
         "chain_p256_ca_detected": chain_p256_ca,
+        "pqc_kex_group": pqc_kex_group,
+        "hybrid_pqc_kex_negotiated": hybrid_pqc_kex_negotiated,
         "cert_oids": labels,
         "days_until_expiry": days_left,
         "issuer_org": issuer_org,
@@ -3435,17 +3624,29 @@ def probe_tls_endpoint(target: str, timeout: float = 8.0) -> Dict[str, Any]:
 
     try:
         tls_v, ciph, der_c, p_dict, hdrs, chain_list = _connect(verify=True)
+        if len(chain_list) <= 1:
+            wire_chain = _fetch_tls12_cert_chain(host, port, timeout=min(timeout, 4.0))
+            if len(wire_chain) > len(chain_list):
+                chain_list = wire_chain
+        kex_info = _probe_tls13_pqc_kex(host, port, timeout=min(timeout, 4.0)) if tls_v == "TLSv1.3" else None
         return _analyze_tls_probe_result(
             host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
             peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=True, chain_ders=chain_list,
+            pqc_kex_info=kex_info,
         )
     except ssl.SSLCertVerificationError as ver_exc:
         try:
             tls_v, ciph, der_c, p_dict, hdrs, chain_list = _connect(verify=False)
+            if len(chain_list) <= 1:
+                wire_chain = _fetch_tls12_cert_chain(host, port, timeout=min(timeout, 4.0))
+                if len(wire_chain) > len(chain_list):
+                    chain_list = wire_chain
+            kex_info = _probe_tls13_pqc_kex(host, port, timeout=min(timeout, 4.0)) if tls_v == "TLSv1.3" else None
             return _analyze_tls_probe_result(
                 host, port, tls_version=tls_v, cipher_tuple=ciph, der_cert=der_c,
                 peer_cert_dict=p_dict, headers_map=hdrs, cert_verified=False,
                 verify_error=str(ver_exc), chain_ders=chain_list,
+                pqc_kex_info=kex_info,
             )
         except Exception as exc2:
             return _analyze_tls_probe_result(
@@ -3586,9 +3787,12 @@ def render_executive_html_report(
             r_lvl = str(pr.get("risk_level") or "HIGH")
             badge_cls = "ok" if r_lvl == "LOW" else ("warn" if r_lvl in ("MODERATE", "HIGH") else "err")
             exp_txt = f"{pr['days_until_expiry']}d" if pr.get("days_until_expiry") is not None else "-"
+            kex_grp = str(pr.get("pqc_kex_group") or "-")
+            kex_cls = "ok" if pr.get("hybrid_pqc_kex_negotiated") else ("warn" if kex_grp != "-" else "muted")
             rows.append(
                 f"<tr><td><code>{e(str(pr.get('host', '')))}:{e(str(pr.get('port', 443)))}</code></td>"
                 f"<td><code>{e(str(pr.get('tls_version') or ('ERR' if not pr.get('connected') else 'unknown')))}</code></td>"
+                f"<td><span class='pill {kex_cls}'>{e(kex_grp)}</span></td>"
                 f"<td><code>{e(str(pr.get('cert_detail') or pr.get('error') or '-'))}</code></td>"
                 f"<td>{e(exp_txt)}</td>"
                 f"<td>{e(str(pr.get('edge_provider') or '-'))}</td>"
@@ -3596,7 +3800,7 @@ def render_executive_html_report(
             )
         probe_rows = (
             "<section class='card'><h2>Live TLS Endpoint Audit</h2>"
-            "<table><thead><tr><th>Endpoint</th><th>TLS</th><th>Certificate</th><th>Expiry</th><th>Edge / CDN</th><th>Risk</th></tr></thead>"
+            "<table><thead><tr><th>Endpoint</th><th>TLS</th><th>PQC KEX</th><th>Certificate</th><th>Expiry</th><th>Edge / CDN</th><th>Risk</th></tr></thead>"
             f"<tbody>{''.join(rows)}</tbody></table></section>"
         )
 
@@ -4367,6 +4571,7 @@ def run_self_test() -> Dict[str, Any]:
     p384_findings = inspect_pem_certificates(p384_pem, "ca_p384.pem")
     rsa_leaf_der = base64.b64decode(_build_selftest_pem_cert("1.2.840.113549.1.1.11", "1.2.840.113549.1.1.1", rsa_bits=2048).split("\n", 1)[1].rsplit("\n-----END", 1)[0])
     p256_ca_der = base64.b64decode(p256_pem.split("\n", 1)[1].rsplit("\n-----END", 1)[0])
+    p384_ca_der = base64.b64decode(p384_pem.split("\n", 1)[1].rsplit("\n-----END", 1)[0])
     probe_ca_p256 = _analyze_tls_probe_result(
         "p256-ca.example.com", 443,
         tls_version="TLSv1.3",
@@ -4377,6 +4582,21 @@ def run_self_test() -> Dict[str, Any]:
         cert_verified=True,
         chain_ders=[rsa_leaf_der, p256_ca_der],
     )
+    probe_leaf_p256_p384_ca = _analyze_tls_probe_result(
+        "adyen-pattern.example.com", 443,
+        tls_version="TLSv1.3",
+        cipher_tuple=("TLS_AES_128_GCM_SHA256", "TLSv1.3", 128),
+        der_cert=p256_ca_der,
+        peer_cert_dict={"notAfter": "Dec 31 23:59:59 2030 GMT", "issuer": ((("organizationName", "Demo CA"),),)},
+        headers_map={},
+        cert_verified=True,
+        chain_ders=[p256_ca_der, p384_ca_der],
+        pqc_kex_info={"probed": True, "hrr": True, "group_hex": "0x11ec", "pqc_kex_group": "X25519MLKEM768", "hybrid_pqc_kex_negotiated": True},
+    )
+    hrr_ext = struct.pack("!HHH", 0x0033, 2, 0x11EC)
+    hrr_body = struct.pack("!H", 0x0303) + bytes.fromhex("cf21ad74e59a6111be1d8c021e65b891c2a211167abb8c5e079e09e2c8a8339c") + b"\x00\x13\x02\x00" + struct.pack("!H", len(hrr_ext)) + hrr_ext
+    hrr_pkt = struct.pack("!BHH", 22, 0x0303, 4 + len(hrr_body)) + b"\x02" + len(hrr_body).to_bytes(3, "big") + hrr_body
+    wire_pqc_kex_ok = _parse_tls13_server_hello_group(hrr_pkt)
     ecdsa_p256_mar2027_ok = (
         any(f["rule_id"] == "KPF-INFRA-X509-ECDSA-P256-MAR2027" and f["severity"] == "error" for f in p256_findings)
         and any(f["rule_id"] == "KPF-INFRA-X509-CLASSICAL-ECC" and f["severity"] == "warning" for f in p384_findings)
@@ -4385,6 +4605,13 @@ def run_self_test() -> Dict[str, Any]:
         and probe_ca_p256["chain_p256_ca_detected"] is True
         and probe_ca_p256["risk_level"] == "CRITICAL"
         and any(f["rule_id"] == "KPF-PROBE-CA-ECDSA-P256-MAR2027" for f in probe_ca_p256["findings"])
+        and probe_leaf_p256_p384_ca["leaf_p256_detected"] is True
+        and probe_leaf_p256_p384_ca["chain_p256_ca_detected"] is False
+        and probe_leaf_p256_p384_ca["chrome_mar2027_p256_exposed"] is False
+        and probe_leaf_p256_p384_ca["hybrid_pqc_kex_negotiated"] is True
+        and probe_leaf_p256_p384_ca["risk_level"] == "LOW"
+        and wire_pqc_kex_ok["hybrid_pqc_kex_negotiated"] is True
+        and wire_pqc_kex_ok["pqc_kex_group"] == "X25519MLKEM768"
     )
 
     bad_lean = "-- sorry native_decide comment ignored\ntheorem t : True := by sorry\naxiom bad_ax : False\ndef f := native_decide\n"
