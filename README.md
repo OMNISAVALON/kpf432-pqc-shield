@@ -1,4 +1,4 @@
-# KPF-432 Multi-Basis PQC Shield, Web3 PQC Audit, CUORE Drift & MCP (`v1.7.0`)
+# KPF-432 Multi-Basis PQC Shield, Wire-Level `X25519MLKEM768` Prober, Web3 PQC & MCP (`v1.8.0`)
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/omnisavalon/kpf432-pqc-shield) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954059.svg)](https://doi.org/10.5281/zenodo.24954059) [![PyPI](https://img.shields.io/pypi/v/kpf432-shield)](https://pypi.org/project/kpf432-shield/)
 
@@ -10,11 +10,11 @@
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
 - **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md) • [SECURITY](SECURITY.md))
-- **Dec 9, 2026 Live Study:** [100-Domain EU, Czech & Global Chrome Mar 15, 2027 Study](benchmarks/DEC_2026_100_DOMAIN_EU_CHROME_MAR2027_STUDY.md) (`40/100` P-256 exposed, `0/100` PQC leaf, `5` TLSv1.2-only) • [40-Endpoint Baseline Study](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md)
+- **Dec 11, 2026 Live Wire Study (`v1.8.0`):** [100-Domain EU, Czech & Global Chrome Mar 15, 2027 & Hybrid PQC KEX Study](benchmarks/DEC_2026_100_DOMAIN_EU_CHROME_MAR2027_STUDY.md) (`69/99` live wire `X25519MLKEM768`/`SecP256r1MLKEM768`, `24/99` true CA-chain P-256 exposed, `15/99` leaf-only P-256 on P-384/RSA CAs, `5` TLSv1.2-only) • [40-Endpoint Baseline Study](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md)
 
 ---
 
-## What KPF-432 Does (`v1.7.0`)
+## What KPF-432 Does (`v1.8.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).
@@ -24,9 +24,9 @@
    - **Pure-Python ASN.1 DER X.509 PEM Parser:** Decodes certificate OIDs (`RSA` with exact modulus bit length e.g. `RSA-1024`/`RSA-2048`, `sha1WithRSAEncryption`, `ECDSA`, `Ed25519`, plus NIST `ML-DSA` & `SLH-DSA`) directly from DER bytes.
    - **OpenSSH Wire Key Parser:** Extracts exact RSA bit lengths from `ssh-rsa`, `ssh-dss`, `ecdsa-*`, and `ssh-ed25519` public keys in `authorized_keys`, `known_hosts`, and `.pub` files.
    - **TLS / SSH / WireGuard / OpenSSL / K8s & Chrome Mar 15 2027 ECDSA P-256 Hardening:** Flags `ECDSA P-256` (`secp256r1` / `prime256v1`) certificates, OpenSSL/Nginx parameters, and `cert-manager` `ECDSA size: 256` specs targeted by **Google Chrome's March 15, 2027 CA distrust** & **Mozilla P-256 phase-out** (`KPF-INFRA-X509-ECDSA-P256-MAR2027`, `KPF-INFRA-CONFIG-ECDSA-P256-MAR2027`), alongside `TLSv1.0`/`TLSv1.1`, `TLSv1.2`-without-`TLSv1.3`, weak ciphers, missing hybrid PQC KEM groups (`X25519MLKEM768` / `mlkem768x25519-sha256`), OpenSSL `< 3.5`, WireGuard peers missing `PresharedKey`, and committed PEM private-key blocks.
-3. **Live TLS Endpoint, CA Chain Probe & CUORE Longitudinal Drift (`--probe` & `--diff-probes`):**
-   - Inspects live TLS handshakes and full verified/unverified CA chains over stdlib `ssl` + pure-Python ASN.1 DER X.509 parsing: flags leaf & CA `ECDSA P-256` chains (`KPF-PROBE-CERT-ECDSA-P256-MAR2027`, `KPF-PROBE-CA-ECDSA-P256-MAR2027`, `chrome_mar2027_p256_exposed`), reports TLS protocol, cipher, RSA/ECC/PQC details, expiry, and CDN vs self-hosted origin TLS.
-   - Compares longitudinal probe snapshots (`--diff-probes T0.json T1.json`, `kpf432_diff_probes` MCP tool) with CUORE low-noise precision to catch silent `TLS 1.3 -> 1.2` downgrades, `<= 14d` expiry danger windows, and Chrome P-256 regressions.
+3. **Live TLS Endpoint, Wire-Level Hybrid PQC KEX, CA Chain Probe & CUORE Longitudinal Drift (`--probe` & `--diff-probes`):**
+   - Inspects live TLS handshakes, wire-level RFC 8446 `HelloRetryRequest` hybrid PQC KEX negotiation (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` — independent of local OpenSSL `< 3.5`), and full TLS 1.2/1.3 CA chains via pure-Python ASN.1 DER X.509 parsing. Accurately separates CA-chain `ECDSA P-256` exposure (`KPF-PROBE-CA-ECDSA-P256-MAR2027`, `chrome_mar2027_p256_exposed`) from subscriber leaf P-256 keys (`leaf_p256_detected`).
+   - Compares longitudinal probe snapshots (`--diff-probes T0.json T1.json`, `kpf432_diff_probes` MCP tool) with CUORE low-noise precision to catch silent `TLS 1.3 -> 1.2` downgrades, `<= 14d` expiry danger windows, and Chrome P-256 CA regressions.
 4. **Web3 / Blockchain Dual-Basis PQC Surface Audit (`--web3-audit <dir>`, `kpf432_audit_web3_pqc`):**
    - Audits Move, Solidity, Rust, Go, and TypeScript codebases for classical signers (`secp256k1`, `k256`, `ecrecover`, `ed25519-dalek`, `schnorrkel`) and quantum-vulnerable pairing ZK curves (`BN254`, `BLS12-381`, `Jubjub`, `Sapling`) vs dual-orthogonal **Sui/Zcash** PQC readiness (`ML-DSA-65` + `SLH-DSA`/`Bonsai` + `X25519MLKEM1024` + `Plonky3`/`FRI`).
 5. **8-Axis Holistic Resilience Radar, Provenance & Boundary Claim Hygiene (`--audit-claim`), Executive HTML (`--report-html`) & 8-Tool MCP Server (`--mcp`):**
