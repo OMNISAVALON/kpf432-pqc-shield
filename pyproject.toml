@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpf432-shield"
-version = "1.7.0"
-description = "Zero-dependency PQC algorithm diversity & Web3 Sui/Zcash PQC auditor, Chrome Mar 15 2027 ECDSA P-256 CA distrust & CUORE longitudinal TLS probe drift (--diff-probes), Formal Proof & Boundary-Invariant Hygiene, 8-Axis Holistic Radar, Executive HTML report & 8-tool MCP server, and dual-orthogonal SHAKE256 signer."
+version = "1.8.0"
+description = "Zero-dependency PQC algorithm diversity & Web3 Sui/Zcash PQC auditor, wire-level TLS 1.3 X25519MLKEM768 prober, Chrome Mar 15 2027 ECDSA P-256 CA-chain validator, CUORE longitudinal TLS probe drift (--diff-probes), Formal Proof Hygiene, 8-Axis Holistic Radar, Executive HTML report & 8-tool MCP server."
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
