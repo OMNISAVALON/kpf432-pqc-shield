@@ -120,3 +120,15 @@ KPF-432 uses a non-conflicting **3-Stratum Evolutionary License Continuum** (see
 | **Stratum II-D — Sovereign Multi-Cluster Retainer** | Multi-cluster bank, fintech & regulated NIS2 engagements | **`€1,950` scoped** |
 
 Interactive browser WASM32 verifier: `https://omnisavalon-kpf432-pqc-site.static.hf.space/` — see [`LICENSE.md`](LICENSE.md), [`NOTICE`](NOTICE), and [`LICENSING_CONTINUUM.md`](LICENSING_CONTINUUM.md).
+
+---
+
+## OMNISAVALON Sovereign Constellation
+
+Part of the zero-dependency **[OMNISAVALON Constellation](https://github.com/OMNISAVALON)** ([AI `llms.txt` Beacon](https://raw.githubusercontent.com/OMNISAVALON/.github/main/llms.txt)):
+
+- [`kpf432-pqc-shield`](https://github.com/OMNISAVALON/kpf432-pqc-shield) — Post-Quantum & Chrome Mar 2027 TLS Shield + Antigravity Plugin
+- [`avalon-symphonic-memory`](https://github.com/OMNISAVALON/avalon-symphonic-memory) — Sovereign Local Multi-Mind `.qholo` AI Memory + Antigravity Plugin (`SMP-432`)
+- [`qholo-spec`](https://github.com/OMNISAVALON/qholo-spec) — Open `.qholo` / `.avl` Format Constellation Specification
+- [`avalon-shifter`](https://github.com/OMNISAVALON/avalon-shifter) — Lightweight Offline RU ↔ EN Layout Aligner
+- [`prior-art-chronicle`](https://github.com/OMNISAVALON/prior-art-chronicle) — Prior-Art Chronicle & Pure WASM32 Kernel
