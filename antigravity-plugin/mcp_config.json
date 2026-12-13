@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "kpf432": {
+      "command": "python",
+      "args": [
+        "-B",
+        "${PLUGIN_ROOT}/server/kpf432_shield_mcp_app.py"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}
