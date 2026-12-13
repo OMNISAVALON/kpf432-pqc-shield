@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>KPF-432 PQC Shield — 8-Axis Kintsugi Radar</title>
+  <style>
+    :root {
+      --bg-light: #f8f6f0;
+      --bg-dark: #111214;
+      --surface-light: #ffffff;
+      --surface-dark: #181a1f;
+      --surface-alt-light: #efeae0;
+      --surface-alt-dark: #21242c;
+      --text-light: #16181d;
+      --text-dark: #ece8de;
+      --muted-light: #5c606b;
+      --muted-dark: #9ca3b2;
+      --border-light: #dcd5c5;
+      --border-dark: #2d313d;
+      --accent-light: #8f6b18;
+      --accent-dark: #d4af37;
+
+      --bg: var(--color-background-primary, var(--bg-light));
+      --surface: var(--color-background-secondary, var(--surface-light));
+      --surface-alt: var(--color-background-tertiary, var(--surface-alt-light));
+      --fg: var(--color-text-primary, var(--text-light));
+      --muted: var(--color-text-secondary, var(--muted-light));
+      --border: var(--color-border-primary, var(--border-light));
+      --accent: var(--accent-light);
+
+      color-scheme: light dark;
+      accent-color: var(--accent);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--color-background-primary, var(--bg-dark));
+        --surface: var(--color-background-secondary, var(--surface-dark));
+        --surface-alt: var(--color-background-tertiary, var(--surface-alt-dark));
+        --fg: var(--color-text-primary, var(--text-dark));
+        --muted: var(--color-text-secondary, var(--muted-dark));
+        --border: var(--color-border-primary, var(--border-dark));
+        --accent: var(--accent-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: var(--color-background-primary, light-dark(var(--bg-light), var(--bg-dark)));
+        --surface: var(--color-background-secondary, light-dark(var(--surface-light), var(--surface-dark)));
+        --surface-alt: var(--color-background-tertiary, light-dark(var(--surface-alt-light), var(--surface-alt-dark)));
+        --fg: var(--color-text-primary, light-dark(var(--text-light), var(--text-dark)));
+        --muted: var(--color-text-secondary, light-dark(var(--muted-light), var(--muted-dark)));
+        --border: var(--color-border-primary, light-dark(var(--border-light), var(--border-dark)));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans, "Segoe UI", system-ui, -apple-system, sans-serif);
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      padding: 10px 14px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .badge.gold {
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .lang-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--fg);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lang-btn:hover { border-color: var(--accent); }
+
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding-inline: 8px;
+      scrollbar-width: none;
+    }
+    .tablist::-webkit-scrollbar { display: none; }
+
+    [role="tab"] {
+      flex: none;
+      position: relative;
+      appearance: none;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 9px 12px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    [role="tab"][aria-selected="true"] { color: var(--fg); }
+    [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .panels-grid {
+      display: block;
+      flex: 1;
+    }
+    [role="tabpanel"] { min-width: 0; }
+    [role="tabpanel"][hidden] { display: none !important; }
+
+    .panel-inner {
+      padding: 12px 14px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"], select, textarea {
+      width: 100%;
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font: inherit;
+    }
+    select { width: auto; }
+    textarea { min-height: 84px; resize: vertical; }
+
+    button.btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--fg);
+      border-radius: 6px;
+      padding: 7px 12px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.btn.primary {
+      background: var(--accent);
+      color: #111214;
+      border-color: transparent;
+    }
+    button.btn:disabled { opacity: 0.55; cursor: wait; }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .chip:hover { color: var(--fg); border-color: var(--accent); }
+
+    .card {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .kpi {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kpi-val {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .kpi-lbl {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .radar-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .radar-wrap svg {
+      width: 100%;
+      max-width: 440px;
+      height: auto;
+      display: block;
+    }
+
+    .item-row {
+      padding: 7px 9px;
+      border-bottom: 1px solid var(--border);
+    }
+    .item-row:last-child { border-bottom: none; }
+    .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      margin-right: 6px;
+    }
+    .ok { color: #2e9f63; font-weight: 700; }
+    .warn { color: #d4941f; font-weight: 700; }
+    .err { color: #d9534f; font-weight: 700; }
+    .status-line { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span>KPF-432 PQC Shield</span>
+        <span class="badge gold" id="ver-badge">v1.8.0</span>
+        <span class="badge" id="guard-badge">100% Local • Defense-Only</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="lang-btn" id="btn-lang" title="Switch language / Переключить язык">RU | EN</button>
+        <span class="badge" id="bridge-badge">Инициализация...</span>
+      </div>
+    </header>
+
+    <div class="tablist" role="tablist" aria-label="KPF-432 PQC Shield modes">
+      <button type="button" role="tab" id="tab-audit" aria-selected="true" data-i18n="tab_audit">Аудит проекта</button>
+      <button type="button" role="tab" id="tab-tls" aria-selected="false" tabindex="-1" data-i18n="tab_tls">TLS-зонд</button>
+      <button type="button" role="tab" id="tab-hyg" aria-selected="false" tabindex="-1" data-i18n="tab_hyg">Гигиена &amp; Клеймы</button>
+    </div>
+
+    <main class="panels-grid">
+      <section role="tabpanel" id="panel-audit" aria-labelledby="tab-audit">
+        <div class="panel-inner">
+          <div class="row">
+            <input type="text" id="audit-path" style="flex:1;min-width:190px;" data-i18n-ph="ph_path" placeholder="Путь к папке проекта (например C:\projects\my-repo)">
+            <select id="audit-mode" aria-label="Policy mode">
+              <option value="ai-accelerated-2027" selected>ai-accelerated-2027</option>
+              <option value="hybrid">hybrid</option>
+              <option value="enforce">enforce</option>
+              <option value="observe">observe</option>
+            </select>
+            <button type="button" class="btn primary" id="btn-run-audit" data-i18n="btn_audit">Запустить аудит</button>
+          </div>
+          <div class="status-line" id="audit-status" data-i18n="status_audit_idle">Укажите путь к репозиторию — будет построен 8-осевой Кинцуги-радар устойчивости.</div>
+          <div id="audit-kpis" class="kpi-grid" hidden></div>
+          <div id="audit-radar" class="radar-wrap" hidden></div>
+          <div id="audit-directives" class="card" hidden></div>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="panel-tls" aria-labelledby="tab-tls" hidden>
+        <div class="panel-inner">
+          <div class="row">
+            <input type="text" id="tls-target" style="flex:1;min-width:180px;" data-i18n-ph="ph_tls" placeholder="host:port (например cloudflare.com:443)">
+            <button type="button" class="btn primary" id="btn-run-tls" data-i18n="btn_tls">Проверить TLS</button>
+          </div>
+          <div class="chips" id="tls-chips">
+            <button type="button" class="chip" data-probe="cloudflare.com:443">cloudflare.com:443</button>
+            <button type="button" class="chip" data-probe="github.com:443">github.com:443</button>
+            <button type="button" class="chip" data-probe="google.com:443">google.com:443</button>
+          </div>
+          <div class="status-line" id="tls-status" data-i18n="status_tls_idle">Проверка TLS 1.3, гибридного X25519MLKEM768, X.509 ASN.1 DER и Chrome Mar 2027 P-256.</div>
+          <div id="tls-cards" class="kpi-grid" hidden></div>
+          <div id="tls-findings" class="card" hidden></div>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="panel-hyg" aria-labelledby="tab-hyg" hidden>
+        <div class="panel-inner">
+          <textarea id="hyg-input" data-i18n-ph="ph_hyg" placeholder="Вставьте фрагмент кода/патча (для проверки скрытых BiDi-символов) или новость/клейм (для проверки фактов)..."></textarea>
+          <div class="row">
+            <button type="button" class="btn primary" id="btn-run-bidi" data-i18n="btn_bidi">Проверить Unicode BiDi</button>
+            <button type="button" class="btn" id="btn-run-claim" data-i18n="btn_claim">Проверить новость / клейм</button>
+          </div>
+          <div class="chips">
+            <button type="button" class="chip" id="chip-sample-bidi" data-i18n="chip_bidi">Пример BiDi-ловушки</button>
+            <button type="button" class="chip" id="chip-sample-claim" data-i18n="chip_claim">Пример PQC-новости</button>
+          </div>
+          <div class="status-line" id="hyg-status" data-i18n="status_hyg_idle">Локальный аудит CVE-2021-42574 BiDi и фильтр Сигнал vs Хайп.</div>
+          <div id="hyg-result" class="card" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!--__KPF432_MCP_EXT_APPS_SDK_INJECT__-->
+  <script type="module">
+    const I18N = {
+      ru: {
+        tab_audit: 'Аудит проекта',
+        tab_tls: 'TLS-зонд',
+        tab_hyg: 'Гигиена & Клеймы',
+        btn_audit: 'Запустить аудит',
+        btn_tls: 'Проверить TLS',
+        btn_bidi: 'Проверить Unicode BiDi',
+        btn_claim: 'Проверить новость / клейм',
+        chip_bidi: 'Пример BiDi-ловушки',
+        chip_claim: 'Пример PQC-новости',
+        ph_path: 'Путь к папке проекта (например C:\\projects\\my-repo)',
+        ph_tls: 'host:port (например cloudflare.com:443)',
+        ph_hyg: 'Вставьте фрагмент кода/патча (для проверки скрытых BiDi-символов) или новость/клейм (для проверки фактов)...',
+        status_audit_idle: 'Укажите путь к репозиторию — будет построен 8-осевой Кинцуги-радар устойчивости.',
+        status_tls_idle: 'Проверка TLS 1.3, гибридного X25519MLKEM768, X.509 ASN.1 DER и Chrome Mar 2027 P-256.',
+        status_hyg_idle: 'Локальный аудит CVE-2021-42574 BiDi и фильтр Сигнал vs Хайп.',
+        running: 'Выполняется локальная проверка...',
+        kpi_harmonic: 'Гармонический Индекс',
+        kpi_diversity: 'Индекс Разнообразия',
+        kpi_posture: 'Позиция защиты',
+        kpi_verdict: 'Баланс осей',
+        directives_hdr: 'Рекомендации по балансировке (строго защита)',
+        clean_bidi: 'Чисто: скрытые BiDi и zero-width символы не найдены.',
+        dirty_bidi: 'Найдены скрытые угрозы',
+        bridge_ready: 'MCP Панель активна',
+        bridge_err: 'Ошибка MCP-моста: ',
+        no_path: 'Укажите путь к папке проекта.',
+        no_target: 'Укажите host:port для проверки TLS.',
+        no_text: 'Вставьте текст кода или новости.',
+      },
+      en: {
+        tab_audit: 'Repo Audit',
+        tab_tls: 'Live TLS Probe',
+        tab_hyg: 'Hygiene & Claims',
+        btn_audit: 'Run Audit',
+        btn_tls: 'Probe TLS',
+        btn_bidi: 'Check Unicode BiDi',
+        btn_claim: 'Verify Claim Hygiene',
+        chip_bidi: 'Sample BiDi trap',
+        chip_claim: 'Sample PQC claim',
+        ph_path: 'Repository directory path (e.g. C:\\my-repo)',
+        ph_tls: 'host:port (e.g. cloudflare.com:443)',
+        ph_hyg: 'Paste code/patch snippet (for Unicode BiDi scan) or news/claim text (for Signal vs Hype check)...',
+        status_audit_idle: 'Enter a repository path to compute the 8-axis Kintsugi Resilience Radar.',
+        status_tls_idle: 'Checks TLS 1.3, hybrid X25519MLKEM768, ASN.1 DER X.509 & Chrome Mar 2027 P-256.',
+        status_hyg_idle: 'Local CVE-2021-42574 BiDi scan and Signal vs Hype claim filter.',
+        running: 'Running local analysis...',
+        kpi_harmonic: 'Harmonic Index',
+        kpi_diversity: 'Diversity Score',
+        kpi_posture: 'Security Posture',
+        kpi_verdict: 'Balance Verdict',
+        directives_hdr: 'Defensive Rebalance Directives',
+        clean_bidi: 'Clean: zero BiDi override or invisible characters detected.',
+        dirty_bidi: 'Findings detected',
+        bridge_ready: 'MCP App Bridge Active',
+        bridge_err: 'MCP Bridge Error: ',
+        no_path: 'Please enter a repository directory path.',
+        no_target: 'Please enter a host:port target.',
+        no_text: 'Please paste source text or claim text.',
+      },
+    };
+
+    const AXIS_LABELS = {
+      mathematical_foundation: { ru: 'Мат. базис', en: 'Math Basis' },
+      live_perimeter: { ru: 'TLS Периметр', en: 'Perimeter' },
+      inventory_visibility: { ru: 'Инвентарь', en: 'Inventory' },
+      crypto_agility: { ru: 'Гибкость', en: 'Agility' },
+      code_and_prompt_hygiene: { ru: 'Гигиена кода', en: 'Hygiene' },
+      defensive_sovereignty: { ru: 'Суверенность', en: 'Sovereignty' },
+      provenance_and_license_integrity: { ru: 'Происхождение', en: 'Provenance' },
+      information_and_claim_hygiene: { ru: 'Истина клеймов', en: 'Claim Truth' },
+    };
+
+    let lang = 'ru';
+    let mcpApp = null;
+    let lastAuditData = null;
+    let lastTlsData = null;
+    const bridgeBadge = document.getElementById('bridge-badge');
+    const inIframe = Boolean(window.parent && window.parent !== window);
+
+    function t(key) {
+      return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    }
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        el.textContent = t(el.getAttribute('data-i18n'));
+      });
+      document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
+        el.placeholder = t(el.getAttribute('data-i18n-ph'));
+      });
+      if (mcpApp) bridgeBadge.textContent = t('bridge_ready');
+      if (lastAuditData) renderAudit(lastAuditData);
+      if (lastTlsData) renderTls(lastTlsData);
+    }
+
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      lang = lang === 'ru' ? 'en' : 'ru';
+      applyLang();
+    });
+
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    const panels = [
+      document.getElementById('panel-audit'),
+      document.getElementById('panel-tls'),
+      document.getElementById('panel-hyg'),
+    ];
+
+    function selectTab(targetTab, moveFocus = false) {
+      tabs.forEach((tab, idx) => {
+        const active = tab === targetTab;
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        tab.tabIndex = active ? 0 : -1;
+        panels[idx].hidden = !active;
+      });
+      if (moveFocus) targetTab.focus();
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => selectTab(tab, false));
+      tab.addEventListener('keydown', (e) => {
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          selectTab(tabs[nextIdx], true);
+        }
+      });
+    });
+
+    async function callTool(name, args) {
+      if (!mcpApp) {
+        throw new Error(inIframe
+          ? 'MCP-мост не подключён в боковой панели (переоткройте инструмент KPF-432 PQC Shield).'
+          : 'Откройте панель внутри Antigravity для вызова MCP-инструментов.');
+      }
+      const res = await mcpApp.callServerTool({ name, arguments: args || {} });
+      if (res && res.structuredContent) return res.structuredContent;
+      const txt = res?.content?.[0]?.text || '{}';
+      return JSON.parse(txt);
+    }
+
+    function buildRadarSvg(axesObj, harmonicIdx) {
+      const order = Object.keys(AXIS_LABELS);
+      const entries = order.map((k) => {
+        const raw = Array.isArray(axesObj)
+          ? (axesObj.find((x) => x.axis === k)?.score ?? 0)
+          : (axesObj?.[k] ?? 0);
+        const val = Math.max(0, Math.min(100, Number(raw) || 0));
+        return { key: k, label: AXIS_LABELS[k][lang], val };
+      });
+      const cx = 210, cy = 175, maxR = 112;
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 420 350');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', '8-Axis Kintsugi Resilience Radar');
+
+      [25, 50, 75, 100].forEach((ring) => {
+        const pts = entries.map((_, i) => {
+          const ang = -Math.PI / 2 + (2 * Math.PI * i) / entries.length;
+          const r = (ring / 100) * maxR;
+          return `${(cx + r * Math.cos(ang)).toFixed(1)},${(cy + r * Math.sin(ang)).toFixed(1)}`;
+        }).join(' ');
+        const poly = document.createElementNS(svgNS, 'polygon');
+        poly.setAttribute('points', pts);
+        poly.setAttribute('fill', 'none');
+        poly.setAttribute('stroke', 'currentColor');
+        poly.setAttribute('stroke-opacity', ring === 100 ? '0.28' : '0.14');
+        poly.setAttribute('stroke-width', '1');
+        svg.appendChild(poly);
+      });
+
+      const dataPts = entries.map((e, i) => {
+        const ang = -Math.PI / 2 + (2 * Math.PI * i) / entries.length;
+        const axLine = document.createElementNS(svgNS, 'line');
+        axLine.setAttribute('x1', cx);
+        axLine.setAttribute('y1', cy);
+        axLine.setAttribute('x2', (cx + maxR * Math.cos(ang)).toFixed(1));
+        axLine.setAttribute('y2', (cy + maxR * Math.sin(ang)).toFixed(1));
+        axLine.setAttribute('stroke', 'currentColor');
+        axLine.setAttribute('stroke-opacity', '0.18');
+        svg.appendChild(axLine);
+
+        const lx = cx + (maxR + 28) * Math.cos(ang);
+        const ly = cy + (maxR + 20) * Math.sin(ang);
+        const txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', lx.toFixed(1));
+        txt.setAttribute('y', ly.toFixed(1));
+        txt.setAttribute('text-anchor', Math.abs(Math.cos(ang)) < 0.2 ? 'middle' : (Math.cos(ang) > 0 ? 'start' : 'end'));
+        txt.setAttribute('dominant-baseline', 'middle');
+        txt.setAttribute('fill', 'currentColor');
+        txt.setAttribute('font-size', '10.5');
+        txt.textContent = `${e.label} (${Math.round(e.val)})`;
+        svg.appendChild(txt);
+
+        const r = (e.val / 100) * maxR;
+        return `${(cx + r * Math.cos(ang)).toFixed(1)},${(cy + r * Math.sin(ang)).toFixed(1)}`;
+      }).join(' ');
+
+      const area = document.createElementNS(svgNS, 'polygon');
+      area.setAttribute('points', dataPts);
+      area.setAttribute('fill', '#d4af37');
+      area.setAttribute('fill-opacity', '0.24');
+      area.setAttribute('stroke', '#d4af37');
+      area.setAttribute('stroke-width', '2.4');
+      svg.appendChild(area);
+
+      const centerBg = document.createElementNS(svgNS, 'circle');
+      centerBg.setAttribute('cx', cx);
+      centerBg.setAttribute('cy', cy);
+      centerBg.setAttribute('r', '26');
+      centerBg.setAttribute('fill', '#14161b');
+      centerBg.setAttribute('stroke', '#d4af37');
+      centerBg.setAttribute('stroke-width', '2');
+      svg.appendChild(centerBg);
+
+      const scoreTxt = document.createElementNS(svgNS, 'text');
+      scoreTxt.setAttribute('x', cx);
+      scoreTxt.setAttribute('y', cy + 2);
+      scoreTxt.setAttribute('text-anchor', 'middle');
+      scoreTxt.setAttribute('dominant-baseline', 'middle');
+      scoreTxt.setAttribute('fill', '#f5e19a');
+      scoreTxt.setAttribute('font-size', '13');
+      scoreTxt.setAttribute('font-weight', '800');
+      scoreTxt.textContent = `${Math.round(Number(harmonicIdx) || 0)}`;
+      svg.appendChild(scoreTxt);
+
+      return svg;
+    }
+
+    function renderAudit(data) {
+      lastAuditData = data;
+      const st = document.getElementById('audit-status');
+      const kpis = document.getElementById('audit-kpis');
+      const radarWrap = document.getElementById('audit-radar');
+      const dirWrap = document.getElementById('audit-directives');
+      if (!data || data.isError) {
+        st.innerHTML = `<span class="err">${data?.error || 'Audit error'}</span>`;
+        return;
+      }
+      const hr = data.holistic_radar || {};
+      const hIdx = hr.harmonic_resilience_index ?? 0;
+      st.textContent = `${data.target || ''} • policy: ${data.policy_mode || ''}`;
+
+      kpis.innerHTML = '';
+      const kpiItems = [
+        [t('kpi_harmonic'), `${Number(hIdx).toFixed(1)} / 100`],
+        [t('kpi_diversity'), `${data.diversity_score ?? '-'}`],
+        [t('kpi_posture'), `${data.posture || '-'}`],
+        [t('kpi_verdict'), `${hr.balance_verdict || '-'}`],
+      ];
+      kpiItems.forEach(([lbl, val]) => {
+        const box = document.createElement('div');
+        box.className = 'kpi';
+        const v = document.createElement('div');
+        v.className = 'kpi-val';
+        if (String(val).length > 12) v.style.fontSize = '12.5px';
+        v.textContent = val;
+        const l = document.createElement('div');
+        l.className = 'kpi-lbl';
+        l.textContent = lbl;
+        box.append(v, l);
+        kpis.appendChild(box);
+      });
+      kpis.hidden = false;
+
+      radarWrap.innerHTML = '';
+      if (hr.axes) {
+        radarWrap.appendChild(buildRadarSvg(hr.axes, hIdx));
+        radarWrap.hidden = false;
+      } else {
+        radarWrap.hidden = true;
+      }
+
+      dirWrap.innerHTML = '';
+      const dirs = data.rebalance_directives || hr.rebalance_directives || [];
+      if (dirs.length) {
+        const h = document.createElement('div');
+        h.style.cssText = 'font-weight:700;margin-bottom:6px;';
+        h.textContent = `${t('directives_hdr')} (${dirs.length})`;
+        dirWrap.appendChild(h);
+        dirs.forEach((d) => {
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          const tag = document.createElement('span');
+          tag.className = 'tag';
+          tag.textContent = `${d.priority || 'P1'} • ${d.axis} (${d.current_score} → ${d.target_score})`;
+          const msg = document.createElement('div');
+          msg.style.marginTop = '3px';
+          msg.textContent = d.agent_action || '';
+          row.append(tag, msg);
+          dirWrap.appendChild(row);
+        });
+        dirWrap.hidden = false;
+      } else {
+        dirWrap.hidden = true;
+      }
+    }
+
+    function renderTls(data) {
+      lastTlsData = data;
+      const st = document.getElementById('tls-status');
+      const cards = document.getElementById('tls-cards');
+      const findBox = document.getElementById('tls-findings');
+      if (!data) return;
+      if (data.error) {
+        st.innerHTML = `<span class="err">${data.host || ''}:${data.port || ''} — ${data.error}</span>`;
+      } else {
+        st.textContent = `${data.host}:${data.port} • risk: ${data.risk_level || 'UNKNOWN'} • OpenSSL: ${data.client_openssl_version || ''}`;
+      }
+      cards.innerHTML = '';
+      const rows = [
+        ['TLS / Cipher', `${data.tls_version || 'none'} • ${data.cipher_name || '-'}`],
+        ['Hybrid PQC KEX', data.hybrid_pqc_kex_negotiated ? `OK: ${data.pqc_kex_group}` : 'Classical / not negotiated'],
+        ['Chrome Mar 2027 P-256', data.chrome_mar2027_p256_exposed ? 'EXPOSED (CA/leaf P-256)' : 'PASS (no P-256 CA risk)'],
+        ['X.509 & Edge', `${data.cert_detail || '-'} • ${data.days_until_expiry ?? '?'}d • ${data.edge_provider || 'Direct'}`],
+      ];
+      rows.forEach(([lbl, val]) => {
+        const box = document.createElement('div');
+        box.className = 'kpi';
+        const v = document.createElement('div');
+        v.className = 'kpi-val';
+        v.style.fontSize = '12.5px';
+        v.textContent = val;
+        const l = document.createElement('div');
+        l.className = 'kpi-lbl';
+        l.textContent = lbl;
+        box.append(v, l);
+        cards.appendChild(box);
+      });
+      cards.hidden = false;
+
+      findBox.innerHTML = '';
+      const fnds = data.findings || [];
+      if (fnds.length) {
+        fnds.forEach((f) => {
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          row.innerHTML = `<span class="tag">${f.severity || 'note'}</span><strong>${f.rule_id || ''}</strong><div>${f.message || ''}</div>`;
+          findBox.appendChild(row);
+        });
+        findBox.hidden = false;
+      } else {
+        findBox.hidden = true;
+      }
+    }
+
+    function renderHygiene(kind, data) {
+      const box = document.getElementById('hyg-result');
+      const st = document.getElementById('hyg-status');
+      box.innerHTML = '';
+      if (kind === 'bidi') {
+        st.textContent = data.clean ? t('clean_bidi') : `${t('dirty_bidi')}: ${data.findings_count}`;
+        const hdr = document.createElement('div');
+        hdr.className = data.clean ? 'ok' : 'err';
+        hdr.textContent = st.textContent;
+        box.appendChild(hdr);
+        (data.findings || []).forEach((f) => {
+          const r = document.createElement('div');
+          r.className = 'item-row';
+          r.textContent = `[line ${f.line}:${f.col}] ${f.rule_id} (${f.codepoint}) — ${f.message}`;
+          box.appendChild(r);
+        });
+      } else {
+        st.textContent = `${data.verdict || ''} • score: ${data.claim_hygiene_score ?? 0}/100`;
+        const hdr = document.createElement('div');
+        hdr.innerHTML = `<span class="tag">${data.claim_hygiene_score ?? 0}/100</span><strong>${data.verdict || ''}</strong>`;
+        box.appendChild(hdr);
+        if ((data.evidence_anchors || []).length) {
+          const r = document.createElement('div');
+          r.className = 'item-row';
+          r.innerHTML = `<span class="ok">Evidence:</span> ${data.evidence_anchors.join(', ')}`;
+          box.appendChild(r);
+        }
+        if ((data.hype_or_fud_flags || []).length) {
+          const r = document.createElement('div');
+          r.className = 'item-row';
+          r.innerHTML = `<span class="warn">Hype/FUD flags:</span> ${data.hype_or_fud_flags.join(', ')}`;
+          box.appendChild(r);
+        }
+      }
+      box.hidden = false;
+    }
+
+    async function runAudit() {
+      const p = document.getElementById('audit-path').value.trim();
+      const mode = document.getElementById('audit-mode').value;
+      if (!p) {
+        document.getElementById('audit-status').innerHTML = `<span class="err">${t('no_path')}</span>`;
+        return;
+      }
+      const btn = document.getElementById('btn-run-audit');
+      btn.disabled = true;
+      document.getElementById('audit-status').textContent = t('running');
+      try {
+        const res = await callTool('kpf432_rebalance_plan', { path: p, mode });
+        renderAudit(res);
+      } catch (err) {
+        document.getElementById('audit-status').innerHTML = `<span class="err">${err?.message || String(err)}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function runTls() {
+      const target = document.getElementById('tls-target').value.trim();
+      if (!target) {
+        document.getElementById('tls-status').innerHTML = `<span class="err">${t('no_target')}</span>`;
+        return;
+      }
+      const btn = document.getElementById('btn-run-tls');
+      btn.disabled = true;
+      document.getElementById('tls-status').textContent = t('running');
+      try {
+        const res = await callTool('kpf432_probe_tls', { target });
+        renderTls(res);
+      } catch (err) {
+        document.getElementById('tls-status').innerHTML = `<span class="err">${err?.message || String(err)}</span>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function runHyg(kind) {
+      const text = document.getElementById('hyg-input').value;
+      if (!text.trim()) {
+        document.getElementById('hyg-status').innerHTML = `<span class="err">${t('no_text')}</span>`;
+        return;
+      }
+      const b1 = document.getElementById('btn-run-bidi');
+      const b2 = document.getElementById('btn-run-claim');
+      b1.disabled = true;
+      b2.disabled = true;
+      document.getElementById('hyg-status').textContent = t('running');
+      try {
+        const res = kind === 'bidi'
+          ? await callTool('kpf432_check_hygiene', { text, filename: 'snippet.py' })
+          : await callTool('kpf432_verify_claim_hygiene', { text, source_label: 'panel-input' });
+        renderHygiene(kind, res);
+      } catch (err) {
+        document.getElementById('hyg-status').innerHTML = `<span class="err">${err?.message || String(err)}</span>`;
+      } finally {
+        b1.disabled = false;
+        b2.disabled = false;
+      }
+    }
+
+    document.getElementById('btn-run-audit').addEventListener('click', runAudit);
+    document.getElementById('audit-path').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); runAudit(); }
+    });
+    document.getElementById('btn-run-tls').addEventListener('click', runTls);
+    document.getElementById('tls-target').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); runTls(); }
+    });
+    document.querySelectorAll('[data-probe]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.getElementById('tls-target').value = chip.getAttribute('data-probe') || '';
+        runTls();
+      });
+    });
+    document.getElementById('btn-run-bidi').addEventListener('click', () => runHyg('bidi'));
+    document.getElementById('btn-run-claim').addEventListener('click', () => runHyg('claim'));
+    document.getElementById('chip-sample-bidi').addEventListener('click', () => {
+      document.getElementById('hyg-input').value = 'is_admin = False  # \u202e check admin access';
+      runHyg('bidi');
+    });
+    document.getElementById('chip-sample-claim').addEventListener('click', () => {
+      document.getElementById('hyg-input').value = 'NIST FIPS 203 ML-KEM and X25519MLKEM768 verified via --probe example.com:443 (caveat: passive handshake only).';
+      runHyg('claim');
+    });
+
+    function handleInitialPayload(data) {
+      if (!data) return;
+      if (data.version) document.getElementById('ver-badge').textContent = `v${data.version}`;
+      if (data.initial_audit) {
+        if (data.initial_audit.target) document.getElementById('audit-path').value = data.initial_audit.target;
+        selectTab(tabs[0], false);
+        renderAudit(data.initial_audit);
+      }
+      if (data.initial_probe) {
+        document.getElementById('tls-target').value = `${data.initial_probe.host}:${data.initial_probe.port}`;
+        if (!data.initial_audit) selectTab(tabs[1], false);
+        renderTls(data.initial_probe);
+      }
+    }
+
+    async function bootstrap() {
+      applyLang();
+      const sdk = window.__KPF432_MCP_SDK__;
+      if (!inIframe) {
+        bridgeBadge.textContent = 'Standalone preview';
+        return;
+      }
+      if (!sdk || !sdk.App) {
+        bridgeBadge.textContent = 'MCP SDK missing';
+        return;
+      }
+      try {
+        const app = new sdk.App({ name: 'Kpf432PqcShield', version: '1.8.0' }, {});
+        app.ontoolresult = (result) => {
+          if (result && result.structuredContent) handleInitialPayload(result.structuredContent);
+        };
+        app.onhostcontextchanged = (ctx) => {
+          if (ctx?.theme && sdk.applyDocumentTheme) sdk.applyDocumentTheme(ctx.theme);
+          if (ctx?.styles?.variables && sdk.applyHostStyleVariables) sdk.applyHostStyleVariables(ctx.styles.variables);
+        };
+        await app.connect();
+        mcpApp = app;
+        const ctx = app.getHostContext();
+        if (ctx?.theme && sdk.applyDocumentTheme) sdk.applyDocumentTheme(ctx.theme);
+        if (ctx?.styles?.variables && sdk.applyHostStyleVariables) sdk.applyHostStyleVariables(ctx.styles.variables);
+        bridgeBadge.textContent = t('bridge_ready');
+      } catch (err) {
+        mcpApp = null;
+        bridgeBadge.textContent = t('bridge_err') + (err?.message || String(err));
+      }
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
