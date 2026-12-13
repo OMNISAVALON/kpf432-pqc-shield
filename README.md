@@ -86,6 +86,15 @@ Add `kpf432-shield --mcp` to your MCP client config (`mcp_config.json`, Cursor, 
 }
 ```
 
+## Antigravity Plugin (10-Second Local Install)
+
+This repository includes a self-contained official Antigravity plugin bundle in [`antigravity-plugin/`](antigravity-plugin) with 9 MCP tools (`kpf432_radar_pane` + all 8 `kpf432_*` checks), the `kpf432-pqc-audit` skill, and an interactive **8-axis Kintsugi Resilience Radar** (`RU | EN`, Live TLS `X25519MLKEM768` prober, Unicode BiDi & Claim Hygiene UI):
+
+- **Windows:** copy `antigravity-plugin/` to `%USERPROFILE%\.gemini\config\plugins\kpf432-pqc-shield\`
+- **macOS / Linux:** copy `antigravity-plugin/` to `~/.gemini/config/plugins/kpf432-pqc-shield/`
+
+Zero external dependencies — discovered automatically on next turn.
+
 ---
 
 ## GitHub Action (`OMNISAVALON/kpf432-pqc-shield@v1`)
