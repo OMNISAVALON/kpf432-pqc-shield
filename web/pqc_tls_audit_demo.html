@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chrome March 2027 &amp; PQC TLS Readiness Checker — pqc-tls-audit</title>
+  <style>
+    :root {
+      --bg-light: #f8f6f0;
+      --panel-light: #ffffff;
+      --text-light: #111827;
+      --muted-light: #4b5563;
+      --border-light: #d1d5db;
+
+      --bg-dark: #0b0e14;
+      --panel-dark: #131823;
+      --text-dark: #f8f6f0;
+      --muted-dark: #94a3b8;
+      --border-dark: #283246;
+
+      --bg: var(--bg-light);
+      --panel: var(--panel-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --gold: #b7860b;
+      --gold-fg: #111827;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #b91c1c;
+
+      color-scheme: light dark;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --panel: var(--panel-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --border: var(--border-dark);
+        --gold: #d4af37;
+        --gold-fg: #0b0e14;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+        --err: #f87171;
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --panel: light-dark(var(--panel-light), var(--panel-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap {
+      max-inline-size: 980px;
+      margin: 0 auto;
+      padding: 28px 18px 52px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.65rem; text-wrap: balance; }
+    h2 { margin: 0 0 10px; font-size: 1.15rem; }
+    .sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    label { font-weight: 600; font-size: 0.9rem; }
+    .hint { color: var(--muted); font-size: 0.82rem; }
+    textarea, input[type="text"] {
+      inline-size: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.86rem;
+    }
+    input:user-invalid {
+      border-color: var(--err);
+    }
+    .error-msg {
+      display: none;
+      color: var(--err);
+      font-size: 0.84rem;
+    }
+    input:user-invalid + .error-msg { display: block; }
+    .btn {
+      min-inline-size: 24px;
+      min-block-size: 36px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--gold);
+      color: var(--gold-fg);
+      border-color: var(--gold);
+    }
+    .findings { display: flex; flex-direction: column; gap: 8px; }
+    .finding {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: start;
+    }
+    .sev-error { border-inline-start: 4px solid var(--err); }
+    .sev-warn { border-inline-start: 4px solid var(--warn); }
+    .sev-ok { border-inline-start: 4px solid var(--ok); }
+    .tag { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; }
+    .copy-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .copy-box pre { margin: 0; overflow-x: auto; font-size: 0.84rem; }
+    .copy-wrap { display: inline-flex; align-items: center; gap: 6px; }
+    .tip { font-size: 0.8rem; color: var(--ok); font-weight: 600; min-inline-size: 46px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .tier { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .tier h3 { margin: 0 0 6px; font-size: 1rem; color: var(--gold); }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>Chrome March 2027 &amp; PQC TLS Readiness Checker</h1>
+      <p class="sub">Zero-dependency client-side audit for Nginx, HAProxy, OpenSSL &lt; 3.5, ECDSA P-256 chains, X25519MLKEM768 hybrid key exchange, and Unicode BiDi hygiene.</p>
+    </header>
+
+    <section class="card">
+      <h2>1. Instant Config Audit (100% in your browser)</h2>
+      <label for="cfgInput">Paste <code>nginx.conf</code>, <code>haproxy.cfg</code>, <code>Dockerfile</code>, or TLS setup</label>
+      <textarea id="cfgInput" rows="7" spellcheck="false">ssl_protocols TLSv1.1 TLSv1.2;
+ssl_ecdh_curve prime256v1;
+# FROM openssl:3.0.12</textarea>
+      <div class="row">
+        <button type="button" id="btnAuditCfg" class="btn primary">Audit Config</button>
+        <button type="button" id="btnSampleGood" class="btn">Load Hardened Example</button>
+        <span id="cfgScore" class="sub"></span>
+      </div>
+      <div id="cfgResults" class="findings" aria-live="polite"></div>
+
+      <label>Hardened Nginx + OpenSSL 3.5 PQC Snippet</label>
+      <div class="copy-box">
+        <pre><code id="nginxFix">ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:secp256r1;
+ssl_prefer_server_ciphers off;</code></pre>
+        <span class="copy-wrap">
+          <button type="button" class="btn copy-btn" data-target="nginxFix" aria-label="Copy hardened Nginx config">Copy</button>
+          <span class="tip" role="status"></span>
+        </span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Live Domain Probe CLI &amp; GitHub Action Generator</h2>
+      <label for="domainInput">Domain to check (no protocol)</label>
+      <span id="domainHint" class="hint">Example: example.com</span>
+      <input
+        type="text"
+        id="domainInput"
+        value="example.com"
+        required
+        pattern="^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(:[0-9]{1,5})?$"
+        aria-describedby="domainHint"
+        data-error="domainError"
+      />
+      <div id="domainError" class="error-msg">Error: Enter a valid hostname such as example.com or api.example.org.</div>
+
+      <div class="copy-box">
+        <pre><code id="cliCmd">pip install pqc-tls-audit &amp;&amp; pqc-tls-audit --probe example.com --report-html report.html</code></pre>
+        <span class="copy-wrap">
+          <button type="button" class="btn copy-btn" data-target="cliCmd" aria-label="Copy CLI command">Copy</button>
+          <span class="tip" role="status"></span>
+        </span>
+      </div>
+
+      <div class="copy-box">
+        <pre><code id="ghAction">- uses: OMNISAVALON/kpf432-pqc-shield@v1.8.0
+  with:
+    repo-path: "."
+    probe-host: "example.com"
+    policy-mode: "hybrid"</code></pre>
+        <span class="copy-wrap">
+          <button type="button" class="btn copy-btn" data-target="ghAction" aria-label="Copy GitHub Action snippet">Copy</button>
+          <span class="tip" role="status"></span>
+        </span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Open-Source CLI &amp; Audit Packs</h2>
+      <div class="grid-2">
+        <div class="tier">
+          <h3>Community CLI &amp; Web Checker — Free (Apache-2.0)</h3>
+          <p class="sub">Full local CLI scanner (<code>pip install pqc-tls-audit</code>), CycloneDX 1.6 CBOM, SARIF 2.1.0, GitHub Action, and live TLS probe.</p>
+        </div>
+        <div class="tier">
+          <h3>Executive Audit &amp; Remediation Pack — Commercial</h3>
+          <p class="sub">Signed PDF/HTML compliance report + custom hardened Nginx/HAProxy/Cloudflare configs for Chrome March 2027 &amp; PQC readiness.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    'use strict';
+
+    const cfgInput = document.getElementById('cfgInput');
+    const cfgResults = document.getElementById('cfgResults');
+    const cfgScore = document.getElementById('cfgScore');
+    const domainInput = document.getElementById('domainInput');
+    const cliCmd = document.getElementById('cliCmd');
+    const ghAction = document.getElementById('ghAction');
+
+    function auditConfigText(src) {
+      const checks = [];
+      const low = src.toLowerCase();
+      if (/tlsv1(\.0|\.1)?\b/i.test(src) && !/no_tlsv1/i.test(src)) {
+        checks.push({ sev: 'error', title: 'Legacy TLS 1.0/1.1 enabled', fix: 'Restrict ssl_protocols to TLSv1.2 TLSv1.3.' });
+      }
+      if (!/tlsv1\.3/i.test(src)) {
+        checks.push({ sev: 'warn', title: 'TLS 1.3 not explicitly configured', fix: 'Enable TLSv1.3 to support hybrid post-quantum key exchange.' });
+      }
+      if (!/x25519mlkem768|kyber/i.test(low)) {
+        checks.push({ sev: 'warn', title: 'No hybrid PQC key exchange (X25519MLKEM768)', fix: 'Set ssl_ecdh_curve X25519MLKEM768:X25519:secp256r1.' });
+      }
+      if (/rsa[:\s_-]*(1024|512)|sha1\b/i.test(low)) {
+        checks.push({ sev: 'error', title: 'Weak RSA-1024 or SHA-1 signature', fix: 'Upgrade leaf certificates to ECDSA P-256 (or RSA >= 2048) with SHA-256.' });
+      }
+      if (/openssl[:\s/_-]*3\.[0-4]\b/i.test(low)) {
+        checks.push({ sev: 'warn', title: 'OpenSSL < 3.5 lacks native ML-KEM', fix: 'Upgrade base image to OpenSSL 3.5+ for native FIPS 203 ML-KEM.' });
+      }
+      if (/[\u202A-\u202E\u2066-\u2069\u200B-\u200D\uFEFF]/.test(src)) {
+        checks.push({ sev: 'error', title: 'Hidden Unicode BiDi / zero-width characters detected', fix: 'Strip directional overrides (CVE-2021-42574) immediately.' });
+      }
+      if (checks.length === 0) {
+        checks.push({ sev: 'ok', title: 'Ready: TLS 1.3 + Hybrid PQC + clean Unicode', fix: 'Run pqc-tls-audit --probe on your live host to verify certificate chain.' });
+      }
+      return checks;
+    }
+
+    function renderCfgAudit() {
+      const items = auditConfigText(cfgInput.value);
+      cfgResults.replaceChildren();
+      let errors = 0;
+      let warns = 0;
+      for (const it of items) {
+        if (it.sev === 'error') errors++;
+        if (it.sev === 'warn') warns++;
+        const box = document.createElement('div');
+        box.className = `finding sev-${it.sev}`;
+        const left = document.createElement('div');
+        const t = document.createElement('div');
+        t.textContent = it.title;
+        t.style.fontWeight = '700';
+        const d = document.createElement('div');
+        d.className = 'sub';
+        d.textContent = it.fix;
+        left.append(t, d);
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = it.sev === 'ok' ? 'PASS' : it.sev.toUpperCase();
+        box.append(left, tag);
+        cfgResults.appendChild(box);
+      }
+      cfgScore.textContent = errors === 0 && warns === 0 ? 'All checks passed' : `${errors} blocker(s), ${warns} warning(s)`;
+    }
+
+    document.getElementById('btnAuditCfg').addEventListener('click', renderCfgAudit);
+    document.getElementById('btnSampleGood').addEventListener('click', () => {
+      cfgInput.value = 'ssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve X25519MLKEM768:X25519:secp256r1;\n# Base: OpenSSL 3.5.0 • Leaf: ECDSA P-256';
+      renderCfgAudit();
+    });
+
+    domainInput.addEventListener('input', () => {
+      const host = domainInput.value.trim() || 'example.com';
+      const invalid = !domainInput.checkValidity();
+      if (invalid) {
+        domainInput.setAttribute('aria-describedby', 'domainHint domainError');
+      } else {
+        domainInput.setAttribute('aria-describedby', 'domainHint');
+        cliCmd.textContent = `pip install pqc-tls-audit && pqc-tls-audit --probe ${host} --report-html report.html`;
+        ghAction.textContent = `- uses: OMNISAVALON/kpf432-pqc-shield@v1.8.0\n  with:\n    repo-path: "."\n    probe-host: "${host}"\n    policy-mode: "hybrid"`;
+      }
+    });
+
+    let lastMsg = '';
+    const timers = new WeakMap();
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = document.getElementById(btn.dataset.target);
+        const tip = btn.nextElementSibling;
+        if (!target) return;
+        let ok = false;
+        try {
+          await navigator.clipboard.writeText(target.textContent.trim());
+          ok = true;
+        } catch {
+          ok = false;
+        }
+        clearTimeout(timers.get(btn));
+        let msg = ok ? 'Copied' : 'Copy failed';
+        if (msg === lastMsg) msg += '\u00A0';
+        lastMsg = msg;
+        tip.textContent = msg;
+        timers.set(btn, setTimeout(() => { tip.textContent = ''; }, 2000));
+      });
+    });
+
+    renderCfgAudit();
+  </script>
+</body>
+</html>

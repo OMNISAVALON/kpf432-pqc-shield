@@ -51,7 +51,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -3020,15 +3020,64 @@ def render_cirg_badge_svg(score: float, posture: str) -> str:
     )
 
 
-def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[str, Any]) -> str:
+def _format_regulatory_mapping_lines(report: Dict[str, Any], profile: str = "global", lang: str = "en") -> List[str]:
+    """Appends Czech NÚKIB / ZKB and EU NIS2 regulatory mapping table when requested."""
+    if profile == "global" and lang == "en":
+        return []
+    score = float(report.get("diversity_score", 0.0))
+    mono = bool(report.get("lattice_monoculture_risk", False))
+    classical = bool(report.get("classical_exposure_risk", False))
+    poly = bool(report.get("polyphonic_hybrid_ready", False))
+    hyg_clean = bool((report.get("hygiene") or {}).get("clean", True))
+    hybrid_kex = bool((report.get("infrastructure") or {}).get("hybrid_pqc_kex_detected", False))
+    if lang == "cs":
+        return [
+            "",
+            "## Mapování shody: NÚKIB / ZKB & EU NIS2",
+            "",
+            "| Oblast / Opatření | Technický stav (offline audit KPF-432) |",
+            "| :--- | :--- |",
+            f"| **EU NIS2 čl. 21(2)(h) / ZKB** (Kryptografické prostředky) | Skóre rozmanitosti **{score}/100**, polyfonní hybrid=`{poly}`, monokultura mřížek=`{mono}` |",
+            f"| **NÚKIB / PQC Krypto-agilita** (horizont TLS/Chrome 2027) | Klasické kvantové riziko=`{classical}`, hybridní PQC KEX=`{hybrid_kex}` |",
+            f"| **EU NIS2 čl. 21(2)(d)** (Dodavatelský řetězec & hygiena kódu) | Unicode/BiDi hygiena čistá=`{hyg_clean}` |",
+            "| **Suverenita auditu** (Zero-Cloud / Zero-Telemetry) | 100% lokální běh bez odesílání zdrojových kódů mimo perimetr organizace |",
+            "",
+            "> **Poznámka:** Technický důkazní artefakt pro interní CISO/auditní přezkum (nenahrazuje formální právní certifikaci NÚKIB).",
+        ]
+    return [
+        "",
+        "## Regulatory Mapping: EU NIS2 & Czech NÚKIB / ZKB",
+        "",
+        "| Control Area | Technical Evidence (offline KPF-432 audit) |",
+        "| :--- | :--- |",
+        f"| **EU NIS2 Art. 21(2)(h) / CZ ZKB** (Cryptographic controls) | Diversity score **{score}/100**, polyphonic hybrid=`{poly}`, lattice monoculture=`{mono}` |",
+        f"| **NÚKIB / PQC Crypto-Agility** (TLS/Chrome Mar 2027 horizon) | Classical quantum exposure=`{classical}`, hybrid PQC KEX=`{hybrid_kex}` |",
+        f"| **EU NIS2 Art. 21(2)(d)** (Supply-chain & code hygiene) | Unicode/BiDi hygiene clean=`{hyg_clean}` |",
+        "| **Audit Sovereignty** (Zero-Cloud / Zero-Telemetry) | 100% local execution; source code and configs never leave perimeter |",
+        "",
+        "> **Note:** Technical evidence artifact for internal CISO/auditor review (does not replace formal legal NÚKIB certification).",
+    ]
+
+
+def format_compliance_certificate_md(
+    report: Dict[str, Any],
+    license_info: Dict[str, Any],
+    profile: str = "global",
+    lang: str = "en",
+) -> str:
     """Builds a clean Markdown CIRG Algorithm Diversity, Perimeter & Hygiene Certificate sealed with SHAKE256."""
     canonical_digest = shake256_hex(json.dumps(report, sort_keys=True, ensure_ascii=False), 32)
     hygiene = report.get("hygiene") or {}
     infra = report.get("infrastructure") or {}
     mig = report.get("migration") or {}
     ratchet = report.get("ratchet")
+    title_line = (
+        "# KPF-432 Certifikát krypto-rozmanitosti, perimetru a hygieny (NÚKIB / ZKB • EU NIS2)"
+        if lang == "cs"
+        else "# KPF-432 CIRG Algorithm Diversity, Perimeter & Hygiene Certificate"
+    )
     lines = [
-        "# KPF-432 CIRG Algorithm Diversity, Perimeter & Hygiene Certificate",
+        title_line,
         "",
         f"- **Target:** `{report.get('target', '')}` (`scoring_basis`: `{report.get('scoring_basis', 'code_and_manifests')}`)",
         f"- **Diversity Score (0-100):** **{report.get('diversity_score', 0.0)}**",
@@ -3089,6 +3138,7 @@ def format_compliance_certificate_md(report: Dict[str, Any], license_info: Dict[
         lines.extend(["", "## Recommended Migration Steps", ""])
         for st_line in steps:
             lines.append(f"- {st_line}")
+    lines.extend(_format_regulatory_mapping_lines(report, profile=profile, lang=lang))
     lines.extend(["", f"Generated offline with zero external dependencies by KPF-432 v{VERSION} (SHAKE256).", ""])
     return "\n".join(lines)
 
@@ -4545,6 +4595,19 @@ def run_self_test() -> Dict[str, Any]:
         },
         lic_team,
     )
+    cz_cert_md = format_compliance_certificate_md(
+        {
+            "target": "self-test-cz",
+            "diversity_score": 100.0,
+            "posture": "POLYPHONIC_MULTI_BASIS_READY",
+            "families": {},
+            "hygiene": {"clean": True, "error_count": 0, "warning_count": 0},
+            "migration": {"current_tier": "TIER_3_MULTI_BASIS_READY", "policy_mode": "enforce", "policy_passed": True},
+        },
+        lic_team,
+        profile="cz-nukib",
+        lang="cs",
+    )
 
     bad_bool_leaf = json.loads(json.dumps(sig1))
     bad_bool_leaf["wots_merkle_sig"]["leaf_idx"] = True
@@ -4658,6 +4721,8 @@ def run_self_test() -> Dict[str, Any]:
         and "<svg" in badge_svg
         and "KPF-432 CIRG" in badge_svg
         and "TEAM_COMMERCIAL" in cert_md
+        and "NÚKIB" in cz_cert_md
+        and "NIS2" in cz_cert_md
     )
     return {
         "self_test_passed": passed,
@@ -4712,6 +4777,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--cbom", default="", help="Optional CycloneDX 1.6 CBOM JSON output path during --audit")
     parser.add_argument("--badge", default="", help="Optional output SVG badge path during --audit")
     parser.add_argument("--cert-md", default="", help="Optional output Markdown CIRG compliance certificate path during --audit")
+    parser.add_argument("--profile", choices=("global", "eu-nis2", "cz-nukib"), default="global", help="Compliance mapping profile (global, eu-nis2, cz-nukib)")
+    parser.add_argument("--lang", choices=("en", "cs"), default="en", help="Compliance certificate language (en or cs)")
     parser.add_argument("--allow-cjk", action="store_true", help="Allow CJK characters in repository text without stray-script warnings")
     parser.add_argument("--fail-on-hygiene", action="store_true", help="Exit with code 3 if Unicode/BiDi/stray-token hygiene findings exist")
     parser.add_argument("--license-key", default="", help="Optional Polar.sh / Creem.io commercial license key (or KPF432_LICENSE_KEY env)")
@@ -4864,6 +4931,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             }
             ratchet_res = None
             report["holistic_radar"] = evaluate_holistic_resilience_radar(report, ratchet=None)
+        if args.profile != "global":
+            report["regulatory_profile"] = {
+                "profile": args.profile,
+                "lang": args.lang,
+                "frameworks": ["EU NIS2 (2022/2555) Art. 21(2)(d),(h)", "CZ ZKB / NUKIB Crypto-Agility"],
+                "zero_cloud_telemetry": True,
+            }
 
         raw = json.dumps(report, ensure_ascii=False, indent=2)
         if args.out:
@@ -4877,7 +4951,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.badge and args.audit:
             _atomic_write_text(Path(args.badge), render_cirg_badge_svg(report["diversity_score"], report["posture"]))
         if args.cert_md:
-            _atomic_write_text(Path(args.cert_md), format_compliance_certificate_md(report, lic_info))
+            _atomic_write_text(Path(args.cert_md), format_compliance_certificate_md(report, lic_info, profile=args.profile, lang=args.lang))
         if args.report_html:
             _atomic_write_text(Path(args.report_html), render_executive_html_report(report, lic_info))
 

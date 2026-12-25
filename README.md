@@ -61,6 +61,9 @@ kpf432-shield --audit ./src --probe example.com:443 --policy ai-accelerated-2027
 # 1b. Verify technical claims / security news for primary standards vs unverified hype
 kpf432-shield --audit-claim "X25519MLKEM768 hybrid KEM per NIST FIPS 203, verified via kpf432-shield --probe"
 
+# 1c. Czech NÚKIB / ZKB & EU NIS2 offline technical evidence certificate (cs or en)
+kpf432-shield --audit ./src --profile cz-nukib --lang cs --cert-md nukib_audit_cz.md
+
 # 2. Or run progressive ratchet mode with --baseline
 kpf432-shield --audit ./src --mode observe --write-baseline kpf432-baseline.json
 kpf432-shield --audit ./src --mode hybrid --baseline kpf432-baseline.json --fail-on-hygiene --min-score 70
