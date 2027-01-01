@@ -1,20 +1,25 @@
-# KPF-432 Multi-Basis PQC Shield, Wire-Level `X25519MLKEM768` Prober, Web3 PQC & MCP (`v1.8.0`)
+# QGate PQ (`v2.0.0`) — Powered by KPF-432 Core: Chrome Mar 2027 CA & Wire `X25519MLKEM768` Gate
 
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/omnisavalon/kpf432-pqc-shield) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24954059.svg)](https://doi.org/10.5281/zenodo.24954059) [![PyPI](https://img.shields.io/pypi/v/kpf432-shield)](https://pypi.org/project/kpf432-shield/)
 
-> **Deadline Alert:** Google Chrome distrusts legacy `ECDSA P-256` CA chains starting **March 15, 2027** — audit repositories, X.509 certificates, live TLS endpoints, and formal proofs in one zero-dependency command (`pip install kpf432-shield`).
+> **Deadline Alert:** Google Chrome distrusts legacy `ECDSA P-256` CA chains starting **March 15, 2027**. Drop in one zero-dependency gate (`pip install kpf432-shield && qgate-pq --probe yourdomain.com:443`) or add the 1-line GitHub Action below to get an instant PR Step Summary, SARIF 2.1.0, and CycloneDX 1.6 CBOM.
 >
-> **Try & Order:** [Live Browser Verifier (WASM32)](https://omnisavalon-kpf432-pqc-site.static.hf.space/) • **Team Shield `€149`** ([Polar](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) / [Creem](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle)) • **Enterprise `€490`** • **48h Express PQC/TLS/NIS2 Audit `€790`** ([Polar](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) / [Creem](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7))
+> ```yaml
+> - uses: OMNISAVALON/kpf432-pqc-shield@v2
+>   with: { audit_path: ".", probe_targets: "yourdomain.com:443", fail_on_hygiene: "true" }
+> ```
+>
+> **Try & Optional Commercial Support:** [Live Browser Verifier (WASM32)](https://omnisavalon-kpf432-pqc-site.static.hf.space/) • **Team Shield `€149`** ([Polar](https://buy.polar.sh/polar_cl_dMJIX55p4wxqCdtNOTFGPjTMPGaX86vIQkfft1rtcET) / [Creem](https://www.creem.io/product/prod_1vddNqCkFlV2mEtsWQ3Sle)) • **Enterprise `€490`** • **48h Express PQC/TLS/NIS2 Audit `€790`** ([Polar](https://buy.polar.sh/polar_cl_12XyL6B6CjbyReKFtgIYy4A6F9OhqRWnKgTYB4Y1PjY) / [Creem](https://www.creem.io/product/prod_2W6uqL4g0ePSYsqfayOUJ7))
 
 - **Runtime:** Pure Python 3.10+ stdlib CLI & MCP Server (`0` `pip` dependencies, `0` tracking) + `14,467 B` `#![no_std]` Rust `WASM32` browser verifier
 - **PyPI Package:** [`kpf432-shield`](https://pypi.org/project/kpf432-shield/) (`pip install kpf432-shield`)
 - **Hash / XOF:** Standard FIPS 202 `SHAKE256` (`hashlib.shake_256` in CLI, `Keccak-f[1600]` in Rust WASM32)
 - **Author:** **Ihor Dietochevskyi (OMNISAVALON)** — *Part of the OMNISAVALON ecosystem.* ([ROADMAP](ROADMAP.md) • [SECURITY](SECURITY.md))
-- **Dec 11, 2026 Live Wire Study (`v1.8.0`):** [100-Domain EU, Czech & Global Chrome Mar 15, 2027 & Hybrid PQC KEX Study](benchmarks/DEC_2026_100_DOMAIN_EU_CHROME_MAR2027_STUDY.md) (`69/99` live wire `X25519MLKEM768`/`SecP256r1MLKEM768`, `24/99` true CA-chain P-256 exposed, `15/99` leaf-only P-256 on P-384/RSA CAs, `5` TLSv1.2-only) • [40-Endpoint Baseline Study](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md)
+- **Dec 11, 2026 Live Wire Study:** [100-Domain EU, Czech & Global Chrome Mar 15, 2027 & Hybrid PQC KEX Study](benchmarks/DEC_2026_100_DOMAIN_EU_CHROME_MAR2027_STUDY.md) (`69/99` live wire `X25519MLKEM768`/`SecP256r1MLKEM768`, `24/99` true CA-chain P-256 exposed, `15/99` leaf-only P-256 on P-384/RSA CAs, `5` TLSv1.2-only) • [40-Endpoint Baseline Study](benchmarks/DEC_2026_TLS_PQC_BENCHMARK.md)
 
 ---
 
-## What KPF-432 Does (`v1.8.0`)
+## What QGate PQ / KPF-432 Does (`v2.0.0`)
 
 1. **DevSecOps PQC Readiness & CIRG Diversity Scanner (CI/CD Ready):**
    - Scans source code (`.py`, `.rs`, `.js`, `.ts`, `.go`, `.java`, `.c`, `.cpp`, etc.), dependency manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`, `pom.xml`), and configs separately from documentation (`scoring_basis: code_and_manifests`).

@@ -1,7 +1,7 @@
 {
   "name": "kpf432-pqc-shield",
   "displayName": "KPF-432 PQC Shield",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "description": "Zero-dependency local post-quantum cryptography auditor, Chrome Mar 2027 TLS X25519MLKEM768 prober, Unicode BiDi hygiene scanner, and interactive 8-axis Kintsugi resilience radar.",
   "logo": "assets/logo.png",
   "author": {

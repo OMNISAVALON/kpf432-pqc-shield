@@ -1,5 +1,5 @@
-name: "KPF-432 Multi-Basis PQC Shield & CIRG Audit"
-description: "CIRG PQC diversity scanner (CycloneDX CBOM, SARIF, Unicode BiDi hygiene) and SHAKE256 hybrid signer."
+name: "QGate PQ — Chrome Mar 2027 PQC & TLS 1.3 Gate (KPF-432 Core)"
+description: "1-line zero-dependency Chrome March 15, 2027 ECDSA P-256 CA-chain & TLS 1.3 X25519MLKEM768 gate, CycloneDX 1.6 CBOM, SARIF 2.1.0, Unicode BiDi hygiene, and PR Step Summary. Powered by KPF-432 Core."
 author: "Ihor Dietochevskyi (OMNISAVALON)"
 branding:
   icon: "shield"
@@ -85,6 +85,9 @@ outputs:
   ratchet_passed:
     description: "Whether the ratchet baseline check passed (true/false)"
     value: ${{ steps.kpf_run.outputs.ratchet_passed }}
+  chrome_mar2027_ready:
+    description: "Whether live TLS/CA-chain checks show zero Chrome March 15, 2027 ECDSA P-256 CA exposure (true/false)"
+    value: ${{ steps.kpf_run.outputs.chrome_mar2027_ready }}
   report_html_path:
     description: "Path to generated Executive HTML audit report (when requested)"
     value: ${{ steps.kpf_run.outputs.report_html_path }}
@@ -137,6 +140,7 @@ runs:
         MIG_TIER=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("migration") or {}).get("current_tier",""))' "$REPORT_FILE")
         INFRA_CNT=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("infrastructure") or {}).get("findings_count",0))' "$REPORT_FILE")
         RATCHET_OK=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("ratchet"); print("true" if (r is None or r.get("ratchet_passed",True)) else "false")' "$REPORT_FILE")
+        CHROME_OK=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); txt=json.dumps(d); print("false" if "KPF-PROBE-CA-ECDSA-P256-MAR2027" in txt else "true")' "$REPORT_FILE")
         echo "diversity_score=$SCORE" >> "$GITHUB_OUTPUT"
         echo "posture=$POSTURE" >> "$GITHUB_OUTPUT"
         echo "hygiene_clean=$HYGIENE" >> "$GITHUB_OUTPUT"
@@ -146,7 +150,21 @@ runs:
         echo "migration_tier=$MIG_TIER" >> "$GITHUB_OUTPUT"
         echo "infra_findings_count=$INFRA_CNT" >> "$GITHUB_OUTPUT"
         echo "ratchet_passed=$RATCHET_OK" >> "$GITHUB_OUTPUT"
+        echo "chrome_mar2027_ready=$CHROME_OK" >> "$GITHUB_OUTPUT"
         echo "report_html_path=$HTML_OUT" >> "$GITHUB_OUTPUT"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            echo "### QGate PQ v2.0.0 — Chrome Mar 2027 & PQC Gate (Powered by KPF-432)"
+            echo "| Metric | Value |"
+            echo "| :--- | :--- |"
+            echo "| **CIRG Diversity Score** | \`${SCORE}/100\` |"
+            echo "| **Posture** | \`${POSTURE}\` |"
+            echo "| **Chrome Mar 15, 2027 Ready** | \`${CHROME_OK}\` |"
+            echo "| **Unicode / BiDi Hygiene** | \`${HYGIENE}\` |"
+            echo "| **Infra Findings** | \`${INFRA_CNT}\` |"
+            echo "| **Ratchet Passed** | \`${RATCHET_OK}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
         if [ -n "${{ inputs.artifact_path }}" ] && [ -n "${{ inputs.signing_key_path }}" ]; then
           python3 "${{ github.action_path }}/kpf432_shield.py" --sign "${{ inputs.artifact_path }}" --key "${{ inputs.signing_key_path }}" --out "${{ inputs.output_dir }}/artifact.kpf432.sig.json"
         fi

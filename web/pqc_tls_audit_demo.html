@@ -213,7 +213,7 @@ ssl_prefer_server_ciphers off;</code></pre>
       </div>
 
       <div class="copy-box">
-        <pre><code id="ghAction">- uses: OMNISAVALON/kpf432-pqc-shield@v1.8.0
+        <pre><code id="ghAction">- uses: OMNISAVALON/kpf432-pqc-shield@v2.0.0
   with:
     repo-path: "."
     probe-host: "example.com"
@@ -318,7 +318,7 @@ ssl_prefer_server_ciphers off;</code></pre>
       } else {
         domainInput.setAttribute('aria-describedby', 'domainHint');
         cliCmd.textContent = `pip install pqc-tls-audit && pqc-tls-audit --probe ${host} --report-html report.html`;
-        ghAction.textContent = `- uses: OMNISAVALON/kpf432-pqc-shield@v1.8.0\n  with:\n    repo-path: "."\n    probe-host: "${host}"\n    policy-mode: "hybrid"`;
+        ghAction.textContent = `- uses: OMNISAVALON/kpf432-pqc-shield@v2.0.0\n  with:\n    repo-path: "."\n    probe-host: "${host}"\n    policy-mode: "hybrid"`;
       }
     });
 

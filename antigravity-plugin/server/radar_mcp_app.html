@@ -300,7 +300,7 @@
     <header class="topbar">
       <div class="brand">
         <span>KPF-432 PQC Shield</span>
-        <span class="badge gold" id="ver-badge">v1.8.0</span>
+        <span class="badge gold" id="ver-badge">v2.0.0</span>
         <span class="badge" id="guard-badge">100% Local • Defense-Only</span>
       </div>
       <div class="top-actions">
@@ -877,7 +877,7 @@
         return;
       }
       try {
-        const app = new sdk.App({ name: 'Kpf432PqcShield', version: '1.8.0' }, {});
+        const app = new sdk.App({ name: 'Kpf432PqcShield', version: '2.0.0' }, {});
         app.ontoolresult = (result) => {
           if (result && result.structuredContent) handleInitialPayload(result.structuredContent);
         };

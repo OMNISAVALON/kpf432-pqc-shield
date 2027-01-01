@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v1.8.0)
+KPF-432 Multi-Basis PQC Shield, 8-Axis Holistic Balance Radar, TLS Probe & MCP (v2.0.0)
 =========================================================================================
 100% pure Python 3.12 stdlib (0 external packages, 0 third-party runtime dependencies, 0 tracking):
 - Standard FIPS 202 SHAKE256 XOF & digest via Python stdlib hashlib.shake_256
@@ -51,7 +51,8 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-VERSION = "1.9.0"
+VERSION = "2.0.0"
+BRAND_TITLE = "QGate PQ (Powered by KPF-432 Core)"
 
 LATTICE_N = 256
 LATTICE_Q = 8_380_417
@@ -1918,6 +1919,17 @@ def audit_provenance_and_license_integrity(root_dir: Union[str, Path]) -> Dict[s
             break
 
     has_notice_file = (root / "NOTICE").is_file() or (root / "NOTICE.md").is_file()
+    # Anti-stripping guard: detect KPF-432/QGate PQ clones that drop OMNISAVALON/Ihor Dietochevskyi attribution
+    claims_kpf_lineage = bool(re.search(r"\b(kpf-?432|qgate[- ]?pq)\b", combined_meta, re.IGNORECASE))
+    if claims_kpf_lineage and not re.search(r"\b(omnisavalon|dietochevskyi)\b", combined_meta, re.IGNORECASE):
+        score -= 25.0
+        findings.append({
+            "rule_id": "KPF-PROV-ATTR-STRIP",
+            "severity": "error",
+            "file": str(root.name),
+            "detail": "missing_omnisavalon_lineage_attribution",
+            "message": "Project claims KPF-432/QGate PQ lineage without preserving OMNISAVALON / Ihor Dietochevskyi attribution.",
+        })
     has_licensing_continuum = (root / "LICENSING_CONTINUUM.md").is_file()
     if license_mismatch:
         license_model = "MISMATCHED_CONFLICT"

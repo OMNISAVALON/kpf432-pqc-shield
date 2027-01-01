@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpf432-shield"
-version = "1.9.0"
-description = "Zero-dependency PQC algorithm diversity & Web3 Sui/Zcash PQC auditor, wire-level TLS 1.3 X25519MLKEM768 prober, Chrome Mar 15 2027 ECDSA P-256 CA-chain validator, CUORE longitudinal TLS probe drift (--diff-probes), Formal Proof Hygiene, 8-Axis Holistic Radar, Executive HTML report & 8-tool MCP server."
+version = "2.0.0"
+description = "QGate PQ (Powered by KPF-432): Chrome March 15, 2027 ECDSA P-256 & TLS 1.3 X25519MLKEM768 zero-dependency CI/CD gate, PQC diversity auditor, Web3 Sui/Zcash PQC audit, CUORE drift, 8-Axis Holistic Radar, Executive HTML report & 8-tool MCP server."
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.10"
@@ -44,6 +44,7 @@ dependencies = []
 
 [project.scripts]
 kpf432-shield = "kpf432_shield:main"
+qgate-pq = "kpf432_shield:main"
 
 [project.urls]
 Homepage = "https://github.com/OMNISAVALON/kpf432-pqc-shield"
